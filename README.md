@@ -1,8 +1,12 @@
-# Wifi Watch for POP!_OS Cosmic
+# Wi-Fi Watch for Pop!_OS COSMIC
+
+![Developed and tested on Pop!_OS 24.04 LTS](https://img.shields.io/badge/Pop!__OS-24.04_LTS-48B9C7?logo=popos&logoColor=white)
+![COSMIC 1.11](https://img.shields.io/badge/COSMIC-1.11-574F4A)
+![Rust](https://img.shields.io/badge/Rust-1.93%2B-CE422B?logo=rust&logoColor=white)
 
 **Always know which network you're on. Get a red warning the moment it's the wrong one.**
 
-Wi-Fi Watch is a small panel applet for the [COSMIC desktop](https://system76.com/cosmic) (Pop!_OS 24.04 and later). It shows your Wi-Fi network name and IP address in the top bar at all times. When you're on a network you didn't intend to use, it flashes red.
+Wi-Fi Watch is a small panel applet for the [COSMIC desktop](https://system76.com/cosmic), developed and tested on **Pop!_OS 24.04 LTS**. It shows your Wi-Fi network name and IP address in the top bar at all times. When you're on a network you didn't intend to use, it flashes red.
 
 <p align="center">
   <img src="docs/panel-demo.svg" alt="Wi-Fi Watch in the COSMIC panel: plain text on a trusted network, blinking red on an untrusted one" width="760">
@@ -88,7 +92,21 @@ Wi-Fi Watch can keep a **history log** of every network change: time, network, I
 
 ## Install
 
-**Requirements:** COSMIC desktop (e.g. Pop!_OS 24.04), NetworkManager, and Rust **1.93 or newer**.
+**Requirements:** COSMIC desktop, NetworkManager, and Rust **1.93 or newer**.
+
+### Tested on
+
+Wi-Fi Watch was developed and tested on:
+
+| Component | Version |
+|---|---|
+| Operating system | **Pop!_OS 24.04 LTS** |
+| Desktop | COSMIC 1.11 (`cosmic-session`, `cosmic-panel` 1.11.0) |
+| NetworkManager | 1.46.0 |
+| Linux kernel | 7.2 |
+| Rust | 1.100 (needs 1.93 or newer) |
+
+Other Linux distributions running COSMIC with NetworkManager should work, but haven't been tested.
 
 ```bash
 # 1. Rust (skip if you already have it; otherwise run `rustup update`)
