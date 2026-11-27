@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Completely removes the Wi-Fi Watch COSMIC applet for the current user.
 #   ./uninstall.sh                 remove everything (including settings)
-#   ./uninstall.sh --keep-config   keep ~/.config/wifi-watch/config.toml
+#   ./uninstall.sh --keep-config   keep settings and history log
 #   ./uninstall.sh --dry-run       only show what would be removed
 set -euo pipefail
 ID=dev.local.CosmicAppletWifiWatch
@@ -37,10 +37,12 @@ for f in \
   [ -e "$f" ] && { echo "Removing $f"; run rm -f "$f"; }
 done
 
-# 3. Settings.
-if [ $KEEP_CONFIG = 0 ] && [ -d "$HOME/.config/wifi-watch" ]; then
-  echo "Removing $HOME/.config/wifi-watch"
-  run rm -rf "$HOME/.config/wifi-watch"
+# 3. Settings and history log.
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/wifi-watch"
+if [ $KEEP_CONFIG = 0 ]; then
+  for d in "$HOME/.config/wifi-watch" "$STATE"; do
+    [ -d "$d" ] && { echo "Removing $d"; run rm -rf "$d"; }
+  done
 fi
 
 echo "Done.${DRY:+}"

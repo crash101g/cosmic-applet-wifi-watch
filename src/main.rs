@@ -59,6 +59,14 @@ trusted_subnets = []
 # Trusted mode: true = network name AND IP must both be trusted; false = either one.
 # (An empty list is ignored, e.g. trusted_ssids = [] means only the IP is checked.)
 trusted_require_both = true
+# Trusted router / access-point hardware IDs (MAC addresses). A fake network can copy
+# a name and IP range, but not easily your router's MAC. Matches either the router
+# (default gateway) MAC or the Wi-Fi access point's BSSID.
+trusted_hw = []
+
+# Log every network change to ~/.local/state/wifi-watch/history.log
+history = true
+history_max_kb = 1024
 
 # Settings popup size (logical pixels, i.e. after display scaling).
 # The layout fits without scrolling at 1080p/150%; a scroll bar appears only if needed.
@@ -87,6 +95,12 @@ struct Config {
     trusted_subnets: Vec<String>,
     /// Trusted mode: true = name AND IP must both be trusted; false = either is enough.
     trusted_require_both: bool,
+    /// Trusted router (default gateway) or access-point (BSSID) MAC addresses.
+    trusted_hw: Vec<String>,
+    /// Append network changes to ~/.local/state/wifi-watch/history.log
+    history: bool,
+    /// Rotate the history log (to history.log.1) when it exceeds this size.
+    history_max_kb: u64,
     /// Settings popup size in logical pixels (after display scaling). Taller content scrolls.
     popup_width: u32,
     popup_max_height: u32,
@@ -111,6 +125,9 @@ impl Default for Config {
             trusted_ssids: vec![],
             trusted_subnets: vec![],
             trusted_require_both: true,
+            trusted_hw: vec![],
+            history: true,
+            history_max_kb: 1024,
             popup_width: 780,
             popup_max_height: 640,
         }
@@ -147,6 +164,18 @@ struct NetState {
     /// (interface, address) for every global IPv4 address.
     addrs: Vec<(String, Ipv4Addr)>,
     wifi_ifaces: Vec<String>,
+    /// MAC of the Wi-Fi access point we're associated with.
+    bssid: Option<String>,
+    gw_ip: Option<Ipv4Addr>,
+    /// MAC of the default gateway (router), from the neighbour table.
+    gw_mac: Option<String>,
+}
+
+/// "AA-bb:CC:dd:ee:FF" -> "aa:bb:cc:dd:ee:ff"; None if not a MAC address.
+fn normalize_mac(s: &str) -> Option<String> {
+    let parts: Vec<&str> = s.trim().split([':', '-']).collect();
+    (parts.len() == 6 && parts.iter().all(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_hexdigit())))
+        .then(|| parts.join(":").to_lowercase())
 }
 
 async fn run(cmd: &str, args: &[&str]) -> String {
@@ -176,19 +205,16 @@ fn nm_fields(line: &str) -> Vec<String> {
 
 async fn probe() -> NetState {
     let (wifi, devs, ips) = tokio::join!(
-        run("nmcli", &["-t", "-f", "ACTIVE,SSID", "device", "wifi", "list", "--rescan", "no"]),
+        run("nmcli", &["-t", "-f", "ACTIVE,SSID,BSSID", "device", "wifi", "list", "--rescan", "no"]),
         run("nmcli", &["-t", "-f", "DEVICE,TYPE", "device"]),
         run("ip", &["-4", "-o", "addr", "show", "scope", "global"]),
     );
 
-    let ssid = wifi
-        .lines()
-        .map(nm_fields)
-        .find(|f| f.first().map(String::as_str) == Some("yes"))
-        .and_then(|f| f.get(1).cloned())
-        .filter(|s| !s.is_empty());
+    let active = wifi.lines().map(nm_fields).find(|f| f.first().map(String::as_str) == Some("yes"));
+    let ssid = active.as_ref().and_then(|f| f.get(1).cloned()).filter(|s| !s.is_empty());
+    let bssid = active.as_ref().and_then(|f| f.get(2)).and_then(|b| normalize_mac(b));
 
-    let wifi_ifaces = devs
+    let wifi_ifaces: Vec<String> = devs
         .lines()
         .map(nm_fields)
         .filter(|f| f.get(1).map(String::as_str) == Some("wifi"))
@@ -207,7 +233,68 @@ async fn probe() -> NetState {
         })
         .collect();
 
-    NetState { ssid, addrs, wifi_ifaces }
+    // Router: default route (Wi-Fi first), then its MAC from the neighbour table.
+    let routes = run("ip", &["-4", "route", "show", "default"]).await;
+    let parsed: Vec<(Ipv4Addr, String)> = routes
+        .lines()
+        .filter_map(|l| {
+            let w: Vec<&str> = l.split_whitespace().collect();
+            let via = w.iter().position(|x| *x == "via")?;
+            let dev = w.iter().position(|x| *x == "dev")?;
+            Some((w.get(via + 1)?.parse().ok()?, w.get(dev + 1)?.to_string()))
+        })
+        .collect();
+    let gw = parsed.iter().find(|(_, d)| wifi_ifaces.contains(d)).or(parsed.first()).cloned();
+    let mut gw_mac = None;
+    if let Some((ip, dev)) = &gw {
+        let ip_s = ip.to_string();
+        for attempt in 0..2 {
+            let neigh = run("ip", &["neigh", "show", &ip_s, "dev", dev]).await;
+            gw_mac = neigh
+                .split_whitespace()
+                .skip_while(|w| *w != "lladdr")
+                .nth(1)
+                .and_then(normalize_mac);
+            if gw_mac.is_some() || attempt == 1 {
+                break;
+            }
+            // Not in the table yet (e.g. just connected): one ping to the router fills it in.
+            let _ = run("ping", &["-c", "1", "-W", "1", "-I", dev, &ip_s]).await;
+        }
+    }
+
+    NetState { ssid, addrs, wifi_ifaces, bssid, gw_ip: gw.map(|g| g.0), gw_mac }
+}
+
+fn history_path() -> PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join(".local/state"))
+        .join("wifi-watch/history.log")
+}
+
+fn append_history(line: &str, max_kb: u64) {
+    use std::io::Write;
+    let path = history_path();
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if std::fs::metadata(&path).map(|m| m.len() > max_kb.max(16) * 1024).unwrap_or(false) {
+        let _ = std::fs::rename(&path, path.with_extension("log.1"));
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
+/// Open a text file in an editor (xdg-open doesn't know .toml/.log are text).
+fn open_in_editor(path: &std::path::Path) {
+    let opened = ["cosmic-edit", "gnome-text-editor", "gedit", "kate", "mousepad"]
+        .iter()
+        .any(|ed| std::process::Command::new(ed).arg(path).spawn().is_ok());
+    if !opened {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
 }
 
 /// A saved NetworkManager Wi-Fi connection profile.
@@ -506,6 +593,8 @@ struct Draft {
     t_ssids: String,
     t_subnets: String,
     require_both: bool,
+    t_hw: String,
+    history: bool,
 }
 
 impl Draft {
@@ -521,6 +610,8 @@ impl Draft {
             t_ssids: c.trusted_ssids.join(", "),
             t_subnets: c.trusted_subnets.join(", "),
             require_both: c.trusted_require_both,
+            t_hw: c.trusted_hw.join(", "),
+            history: c.history,
         }
     }
 }
@@ -539,6 +630,8 @@ struct App {
     saved_labels: Vec<String>,
     selected_net: Option<usize>,
     connecting: Option<String>,
+    /// Last state written to the history log (without timestamp), to log only changes.
+    last_logged: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -561,6 +654,10 @@ enum Message {
     EditTSsids(String),
     EditTSubnets(String),
     RequireBoth(bool),
+    EditTHw(String),
+    AddCurrentRouter,
+    HistoryToggle(bool),
+    OpenHistory,
     Save,
     Revert,
     SavedNets(Vec<SavedNet>),
@@ -604,30 +701,58 @@ impl App {
         self.config.mode == "trusted"
     }
 
-    /// Trusted mode: (name trusted, IP trusted), or None for a list left empty (not checked).
+    /// Trusted mode: (name trusted, IP trusted, hardware trusted); None = list left empty (not checked).
     /// The IP checked is the one shown in the panel (Wi-Fi first), so e.g. a Docker
     /// bridge address doesn't count against you.
-    fn trusted_parts(&self) -> (Option<bool>, Option<bool>) {
+    fn trusted_parts(&self) -> (Option<bool>, Option<bool>, Option<bool>) {
         let c = &self.config;
         let name = (!c.trusted_ssids.is_empty()).then(|| self.ssid_in(&c.trusted_ssids));
         let ip = (!c.trusted_subnets.is_empty()).then(|| {
             self.primary().is_some_and(|(_, ip)| c.trusted_subnets.iter().any(|r| ip_matches(*ip, r)))
         });
-        (name, ip)
+        let hw = (!c.trusted_hw.is_empty()).then(|| {
+            let ours = [self.net.gw_mac.as_ref(), self.net.bssid.as_ref()];
+            c.trusted_hw
+                .iter()
+                .filter_map(|m| normalize_mac(m))
+                .any(|m| ours.iter().flatten().any(|o| **o == m))
+        });
+        (name, ip, hw)
     }
 
     fn trusted(&self) -> bool {
-        let (name, ip) = self.trusted_parts();
-        match (name, ip) {
-            (None, None) => false, // nothing trusted yet: everything alerts
-            (Some(a), None) | (None, Some(a)) => a,
-            (Some(a), Some(b)) => {
-                if self.config.trusted_require_both {
-                    a && b
-                } else {
-                    a || b
-                }
-            }
+        let (name, ip, hw) = self.trusted_parts();
+        let checks: Vec<bool> = [name, ip, hw].into_iter().flatten().collect();
+        if checks.is_empty() {
+            false // nothing trusted yet: everything alerts
+        } else if self.config.trusted_require_both {
+            checks.iter().all(|x| *x)
+        } else {
+            checks.iter().any(|x| *x)
+        }
+    }
+
+    fn log_if_changed(&mut self) {
+        if !self.config.history {
+            return;
+        }
+        let status = match (self.trusted_mode(), self.alert()) {
+            (true, false) => "TRUSTED  ",
+            (true, true) => "UNTRUSTED",
+            (false, true) => "WATCHED  ",
+            (false, false) => "ok       ",
+        };
+        let key = format!(
+            "{status}  network={}  ip={}  router={}  ap={}",
+            self.net.ssid.as_deref().unwrap_or("(none)"),
+            self.primary().map(|(_, ip)| ip.to_string()).unwrap_or_else(|| "(none)".into()),
+            self.net.gw_mac.as_deref().unwrap_or("(none)"),
+            self.net.bssid.as_deref().unwrap_or("(none)"),
+        );
+        if self.last_logged.as_deref() != Some(key.as_str()) {
+            let ts = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+            append_history(&format!("{ts}  {key}"), self.config.history_max_kb);
+            self.last_logged = Some(key);
         }
     }
 
@@ -660,7 +785,7 @@ impl App {
         if self.trusted() {
             return "OK: trusted network".into();
         }
-        let (name, ip) = self.trusted_parts();
+        let (name, ip, hw) = self.trusted_parts();
         let mut why = vec![];
         if name == Some(false) {
             why.push("name not trusted");
@@ -668,7 +793,10 @@ impl App {
         if ip == Some(false) {
             why.push("IP not in trusted ranges");
         }
-        if name.is_none() && ip.is_none() {
+        if hw == Some(false) {
+            why.push("router/AP not trusted");
+        }
+        if name.is_none() && ip.is_none() && hw.is_none() {
             why.push("no trusted networks set yet");
         }
         format!("⚠ ALERT: {}", why.join(", "))
@@ -689,6 +817,16 @@ impl App {
     fn save(&mut self) {
         let subnets = split_list(&self.draft.subnets);
         let t_subnets = split_list(&self.draft.t_subnets);
+        let mut t_hw = vec![];
+        for m in split_list(&self.draft.t_hw) {
+            match normalize_mac(&m) {
+                Some(n) => t_hw.push(n),
+                None => {
+                    self.notice = Some((true, format!("\"{m}\" is not a MAC address (aa:bb:cc:dd:ee:ff)")));
+                    return;
+                }
+            }
+        }
         if let Some(err) = subnets.iter().chain(&t_subnets).find_map(|r| validate_subnet(r).err()) {
             self.notice = Some((true, err));
             return;
@@ -715,11 +853,14 @@ impl App {
         c.trusted_ssids = split_list(&self.draft.t_ssids);
         c.trusted_subnets = t_subnets;
         c.trusted_require_both = self.draft.require_both;
+        c.trusted_hw = t_hw;
+        c.history = self.draft.history;
         match save_config(&c) {
             Ok(()) => {
                 self.config = c;
                 self.draft = Draft::from_config(&self.config);
                 self.notice = Some((false, "Saved.".into()));
+                self.log_if_changed();
             }
             Err(e) => self.notice = Some((true, format!("Could not save: {e}"))),
         }
@@ -746,17 +887,19 @@ impl App {
                 || saved.t_ssids != d.t_ssids
                 || saved.t_subnets != d.t_subnets
                 || saved.require_both != d.require_both
+                || saved.t_hw != d.t_hw
+                || saved.history != d.history
         };
 
         // ---------- left column: what to watch ----------
         let (names, ranges) = if d.trusted_mode { (&d.t_ssids, &d.t_subnets) } else { (&d.ssids, &d.subnets) };
-        let mut add_current = button::text("+ Current network");
+        let mut add_current = button::text("+ Network");
         if let Some(cur) = &self.net.ssid {
             if !split_list(names).iter().any(|x| x.eq_ignore_ascii_case(cur)) {
                 add_current = add_current.on_press(Message::AddCurrentSsid);
             }
         }
-        let mut add_range = button::text("+ Current IP range");
+        let mut add_range = button::text("+ IP range");
         if let Some(r) = self.current_range() {
             if !split_list(ranges).contains(&r) {
                 add_range = add_range.on_press(Message::AddCurrentRange);
@@ -790,12 +933,35 @@ impl App {
             .push(text::caption(ranges_label))
             .push(ranges_input.on_submit(|_| Message::Save))
             .push(text::caption("Ranges: 10.0.0.0/24 or starts-with 192.168.50."))
-            .push(row::with_capacity(2).spacing(8).push(add_current).push(add_range));
+            ;
         if d.trusted_mode {
-            left = left.push(settings::item(
-                "Name AND IP must both match",
-                toggler(d.require_both).on_toggle(Message::RequireBoth),
-            ));
+            let mut add_router = button::text("+ Router");
+            if let Some(mac) = &self.net.gw_mac {
+                if !split_list(&d.t_hw).iter().any(|x| normalize_mac(x).as_ref() == Some(mac)) {
+                    add_router = add_router.on_press(Message::AddCurrentRouter);
+                }
+            }
+            let hw_now = format!(
+                "Now: router {} {}  ·  AP {}",
+                self.net.gw_ip.map(|i| i.to_string()).unwrap_or_default(),
+                self.net.gw_mac.as_deref().unwrap_or("?"),
+                self.net.bssid.as_deref().unwrap_or("?")
+            );
+            left = left
+                .push(text::caption("Trusted router / access-point MACs (empty = ignore)"))
+                .push(
+                    text_input("aa:bb:cc:dd:ee:ff", &d.t_hw)
+                        .on_input(Message::EditTHw)
+                        .on_submit(|_| Message::Save),
+                )
+                .push(text::caption(hw_now))
+                .push(row::with_capacity(3).spacing(8).push(add_current).push(add_range).push(add_router))
+                .push(settings::item(
+                    "All filled-in checks must match (off = any one)",
+                    toggler(d.require_both).on_toggle(Message::RequireBoth),
+                ));
+        } else {
+            left = left.push(row::with_capacity(2).spacing(8).push(add_current).push(add_range));
         }
 
         // ---------- right column: display & behaviour ----------
@@ -818,6 +984,7 @@ impl App {
                     .on_input(Message::EditFormat)
                     .on_submit(|_| Message::Save),
             )
+            .push(settings::item("Keep a history log", toggler(d.history).on_toggle(Message::HistoryToggle)))
             .push(settings::item(
                 "Start automatically at login",
                 toggler(self.config.start_at_login).on_toggle(Message::StartAtLogin),
@@ -880,7 +1047,8 @@ impl App {
                 .spacing(8)
                 .align_y(cosmic::iced::Alignment::Center)
                 .push(button::destructive("Exit Wi-Fi Watch").on_press(Message::AskExit(true)))
-                .push(button::text("Open config file").on_press(Message::OpenConfigFile))
+                .push(button::text("Config file").on_press(Message::OpenConfigFile))
+                .push(button::text("History").on_press(Message::OpenHistory))
                 .push(container(notice).width(Length::Fill).center_x(Length::Fill))
                 .push(revert_btn)
                 .push(save_btn)
@@ -941,6 +1109,7 @@ impl cosmic::Application for App {
             saved_labels: vec![],
             selected_net: None,
             connecting: None,
+            last_logged: None,
         };
         ensure_helper_files();
         (app, cosmic::task::future(async { Message::Net(probe().await) }))
@@ -963,7 +1132,10 @@ impl cosmic::Application for App {
                 }
                 return Task::batch(tasks);
             }
-            Message::Net(n) => self.net = n,
+            Message::Net(n) => {
+                self.net = n;
+                self.log_if_changed();
+            }
             Message::Blink => self.blink_on = !self.blink_on,
             Message::Surface(a) => {
                 // Also re-check the network now, so the popup status is fresh
@@ -1005,6 +1177,22 @@ impl cosmic::Application for App {
             Message::EditTSsids(v) => self.draft.t_ssids = v,
             Message::EditTSubnets(v) => self.draft.t_subnets = v,
             Message::RequireBoth(v) => self.draft.require_both = v,
+            Message::EditTHw(v) => self.draft.t_hw = v,
+            Message::AddCurrentRouter => {
+                if let Some(mac) = self.net.gw_mac.clone() {
+                    let mut list = split_list(&self.draft.t_hw);
+                    list.push(mac);
+                    self.draft.t_hw = list.join(", ");
+                }
+            }
+            Message::HistoryToggle(v) => self.draft.history = v,
+            Message::OpenHistory => {
+                let path = history_path();
+                if !path.exists() {
+                    append_history("# Wi-Fi Watch history (time, status, network, IP, router MAC, access point)", 1024);
+                }
+                open_in_editor(&path);
+            }
             Message::Save => self.save(),
             Message::Revert => {
                 self.draft = Draft::from_config(&self.config);
@@ -1036,16 +1224,7 @@ impl cosmic::Application for App {
                     cosmic::task::future(async { Message::SavedNets(load_saved_networks().await) }),
                 ]);
             }
-            Message::OpenConfigFile => {
-                // xdg-open doesn't know .toml is text, so try text editors directly.
-                let path = config_path();
-                let opened = ["cosmic-edit", "gnome-text-editor", "gedit", "kate", "mousepad"]
-                    .iter()
-                    .any(|ed| std::process::Command::new(ed).arg(&path).spawn().is_ok());
-                if !opened {
-                    let _ = std::process::Command::new("xdg-open").arg(&path).spawn();
-                }
-            }
+            Message::OpenConfigFile => open_in_editor(&config_path()),
             Message::StartAtLogin(v) => {
                 // Applies immediately; keep any unsaved edits in the popup.
                 let mut c = load_config();
@@ -1228,6 +1407,7 @@ mod tests {
                 ssid: ssid.map(String::from),
                 addrs: ips.iter().map(|(i, a)| (i.to_string(), a.parse().unwrap())).collect(),
                 wifi_ifaces: vec!["wlan0".into()],
+                ..Default::default()
             },
             blink_on: true,
             popup: None,
@@ -1237,6 +1417,7 @@ mod tests {
             saved_labels: vec![],
             selected_net: None,
             connecting: None,
+            last_logged: None,
         }
     }
 
@@ -1265,6 +1446,32 @@ mod tests {
         assert!(!app_with(c, Some("HomeWiFi"), &home).alert());
     }
     #[test]
+    fn hardware_trust() {
+        let mut c = Config::default();
+        c.mode = "trusted".into();
+        c.trusted_ssids = vec!["HomeWiFi".into()];
+        c.trusted_subnets = vec!["192.168.1.0/24".into()];
+        c.trusted_hw = vec!["02-00-5E-10-00-01".into()];
+        let home = [("wlan0", "192.168.1.5")];
+        let mut a = app_with(c.clone(), Some("HomeWiFi"), &home);
+        a.net.gw_mac = Some("02:00:5e:10:00:01".into());
+        assert!(!a.alert(), "real router trusted");
+        a.net.gw_mac = Some("de:ad:be:ef:00:01".into());
+        assert!(a.alert(), "evil twin: same name + range, different router");
+        a.net.bssid = Some("02:00:5e:10:00:01".into());
+        assert!(!a.alert(), "matching AP BSSID also counts");
+        a.net.bssid = None;
+        a.config.trusted_require_both = false;
+        assert!(!a.alert(), "any-one mode: name alone is enough");
+    }
+    #[test]
+    fn mac_normalize() {
+        assert_eq!(normalize_mac("02-00-5E-10-00-01").as_deref(), Some("02:00:5e:10:00:01"));
+        assert_eq!(normalize_mac(" 02:00:5e:10:00:02 ").as_deref(), Some("02:00:5e:10:00:02"));
+        assert!(normalize_mac("192.168.1.1").is_none());
+        assert!(normalize_mac("02:00:5e:10:00").is_none());
+    }
+    #[test]
     fn old_config_still_loads() {
         let c: Config = toml::from_str("danger_ssids = [\"x\"]\npoll_seconds = 5\n").unwrap();
         assert_eq!(c.mode, "watch");
@@ -1285,5 +1492,16 @@ mod live {
         for n in rt.block_on(super::load_saved_networks()) {
             println!("LABEL: {}", n.label());
         }
+    }
+}
+
+#[cfg(test)]
+mod live_probe {
+    #[test]
+    #[ignore] // talks to the real network stack: cargo test -- --ignored --nocapture
+    fn probe_now() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let n = rt.block_on(super::probe());
+        println!("PROBE ssid={:?} bssid={:?} gw={:?} gw_mac={:?} addrs={:?}", n.ssid, n.bssid, n.gw_ip, n.gw_mac, n.addrs);
     }
 }
