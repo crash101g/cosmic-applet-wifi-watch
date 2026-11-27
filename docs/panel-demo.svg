@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="150" viewBox="0 0 760 150" font-family="'Fira Sans','Open Sans','Segoe UI',sans-serif">
+  <title>Wi-Fi Watch in the COSMIC panel: normal on a trusted network, blinking red on an untrusted one</title>
+  <rect width="760" height="150" rx="12" fill="#151515"/>
+  <!-- trusted -->
+  <text x="20" y="30" fill="#8a8a8a" font-size="13">On a trusted network</text>
+  <rect x="20" y="40" width="720" height="34" rx="6" fill="#262626"/>
+  <text x="34" y="62" fill="#cfcfcf" font-size="15">Workspaces    Applications</text>
+  <text x="430" y="62" fill="#ffffff" font-size="15">HomeWiFi  192.168.1.42</text>
+  <g fill="#cfcfcf"><circle cx="640" cy="57" r="5"/><circle cx="665" cy="57" r="5"/><circle cx="690" cy="57" r="5"/><circle cx="715" cy="57" r="5"/></g>
+  <!-- untrusted -->
+  <text x="20" y="100" fill="#8a8a8a" font-size="13">Anywhere else</text>
+  <rect x="20" y="108" width="720" height="34" rx="6" fill="#262626"/>
+  <text x="34" y="130" fill="#cfcfcf" font-size="15">Workspaces    Applications</text>
+  <rect x="420" y="112" width="200" height="26" rx="6" fill="#d01b1b">
+    <animate attributeName="opacity" values="1;0" dur="1s" calcMode="discrete" repeatCount="indefinite"/>
+  </rect>
+  <text x="430" y="130" fill="#ffffff" font-size="15">CoffeeShop  10.0.0.37</text>
+  <g fill="#cfcfcf"><circle cx="640" cy="125" r="5"/><circle cx="665" cy="125" r="5"/><circle cx="690" cy="125" r="5"/><circle cx="715" cy="125" r="5"/></g>
+</svg>
