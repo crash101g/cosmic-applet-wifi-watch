@@ -5,6 +5,16 @@ cd "$(dirname "$0")"
 ID=dev.local.CosmicAppletWifiWatch
 BIN="$HOME/.local/bin/cosmic-applet-wifi-watch"
 
+# rustup installs to ~/.cargo/bin, which isn't always on PATH (e.g. if ~/.cargo/env isn't sourced).
+if ! command -v cargo >/dev/null 2>&1; then
+  if [ -x "$HOME/.cargo/bin/cargo" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+  else
+    echo "Error: cargo not found. Install Rust first: https://rustup.rs" >&2
+    exit 1
+  fi
+fi
+
 cargo build --release
 install -Dm755 target/release/cosmic-applet-wifi-watch "$BIN"
 
