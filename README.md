@@ -1,4 +1,4 @@
-# Wi-Fi Watch for COSMIC
+# Wifi Watch for POP!_OS Cosmic
 
 **Always know which network you're on. Get a red warning the moment it's the wrong one.**
 
