@@ -1,0 +1,19 @@
+[package]
+name = "cosmic-applet-wifi-watch"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+tokio = { version = "1", features = ["process", "rt", "macros", "time", "io-util"] }
+
+[dependencies.libcosmic]
+git = "https://github.com/pop-os/libcosmic"
+rev = "009fb9d4138f25615122c4ccc42d025472da9cdd"
+default-features = false
+features = ["applet", "tokio", "wayland"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
