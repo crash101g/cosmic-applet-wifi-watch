@@ -30,6 +30,26 @@ Wi-Fi Watch adds three things:
 
 ---
 
+## What it looks like
+
+Click the label in the panel to open Wi-Fi Watch. All the settings are in this one popup, along with a switcher for your saved networks.
+
+**On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the top line says why. *HomeWiFi* is in range, so pick it and press **Connect**:
+
+<p align="center">
+  <img src="docs/popup-alert.svg" alt="Wi-Fi Watch popup on an untrusted network: red panel label, alert status line, trusted-network settings, and the saved-network list with HomeWiFi selected and the Connect button enabled" width="820">
+</p>
+
+**Back where you should be.** This example uses watch mode, which alerts only on the networks you list. After switching, the label is plain again and the popup confirms the connection:
+
+<p align="center">
+  <img src="docs/popup-watch-mode.svg" alt="Wi-Fi Watch popup in watch mode on HomeWiFi: plain panel label, OK status, watched-network settings, and the saved-network list with HomeWiFi connected" width="820">
+</p>
+
+<sub>Illustrations of the real layout. Network names and addresses are examples.</sub>
+
+---
+
 ## Real-world examples
 
 ### 🏠 "My laptop keeps hopping between the networks at home"
@@ -76,7 +96,7 @@ Wi-Fi Watch can keep a **history log** of every network change: time, network, I
 | **Two ways to alert** | **Trusted mode**: everything except your trusted networks blinks red. **Watch mode**: only networks you list blink red. |
 | **Three ways to match a network** | Network name, IP range (`10.0.0.0/24` or `192.168.1.`), and router or access-point MAC address. You choose whether **all** or **any one** must match. |
 | **Instant detection** | Listens for NetworkManager events and reacts in about 1 second. It doesn't check on a timer, so it uses no CPU while idle. |
-| **Quick network switcher** | A dropdown of your saved Wi-Fi networks, labelled *connected* or *in range*, with a Connect button. |
+| **Quick network switcher** | A list of your saved Wi-Fi networks with the connected and in-range ones first, and a Connect button. It shows 5 at a time and scrolls if you have more. |
 | **Settings window** | Click the label to change everything without editing files. Includes **+ Network**, **+ IP range** and **+ Router** buttons that fill in what you're connected to now. |
 | **History log** | Records every network change. Rotates automatically at 1 MB. |
 | **Behaves like a normal applet** | Starts at login (optional) and has an Exit button. Reopen it from **Applications → Wi-Fi Watch**. |
