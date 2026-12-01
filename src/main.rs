@@ -7,7 +7,6 @@ use cosmic::iced::window::Id;
 use cosmic::iced::{time, Background, Border, Color, Length, Rectangle, Subscription};
 use cosmic::surface::action::{app_popup, destroy_popup};
 use cosmic::iced::core::layout::Limits;
-use cosmic::widget::dropdown::popup_dropdown;
 use cosmic::widget::{button, column, container, divider, radio, row, scrollable, settings, text, text_input, toggler};
 use cosmic::Element;
 use serde::{Deserialize, Serialize};
@@ -993,18 +992,39 @@ impl App {
             .push(
                 row::with_capacity(2)
                     .spacing(8)
-                    .align_y(cosmic::iced::Alignment::Center)
-                    .push(
-                        container(popup_dropdown(
-                            self.saved_labels.as_slice(),
-                            self.selected_net,
-                            Message::SelectNet,
-                            self.popup.unwrap_or(Id::NONE),
-                            Message::Surface,
-                            |m| m,
-                        ))
-                        .width(Length::Fill),
-                    )
+                    .align_y(cosmic::iced::Alignment::End)
+                    .push({
+                        // An inline list rather than a dropdown: a dropdown opens its menu as a
+                        // separate popup surface, and picking from it could dismiss the whole
+                        // applet popup before "Connect" could be clicked.
+                        // Show at most 5 rows; more scroll inside the list so the popup
+                        // keeps its size and "Connect" stays in view.
+                        const ROW_H: f32 = 24.0;
+                        const GAP: f32 = 6.0;
+                        const MAX_ROWS: usize = 5;
+                        let n = self.saved_labels.len();
+                        let mut list = column::with_capacity(n.max(1)).spacing(GAP);
+                        if n == 0 {
+                            list = list.push(text::body("No saved Wi-Fi networks"));
+                        }
+                        for (i, label) in self.saved_labels.iter().enumerate() {
+                            list = list.push(
+                                container(radio(text::body(label.clone()), i, self.selected_net, Message::SelectNet))
+                                    .height(Length::Fixed(ROW_H))
+                                    .align_y(cosmic::iced::Alignment::Center),
+                            );
+                        }
+                        let el: Element<Message> = if n > MAX_ROWS {
+                            let h = MAX_ROWS as f32 * ROW_H + (MAX_ROWS - 1) as f32 * GAP;
+                            scrollable(container(list).padding([0, 16, 0, 0]))
+                                .height(Length::Fixed(h))
+                                .width(Length::Fill)
+                                .into()
+                        } else {
+                            container(list).width(Length::Fill).into()
+                        };
+                        el
+                    })
                     .push({
                         let can = self.connecting.is_none()
                             && self.selected_net.and_then(|i| self.saved.get(i)).is_some_and(|n| !n.active);
