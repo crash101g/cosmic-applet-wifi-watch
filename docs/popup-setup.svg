@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="362" viewBox="0 0 560 362" font-family="'Fira Sans','Open Sans','Segoe UI',sans-serif" xml:space="preserve">
+  <title>Wi-Fi Watch first-run screen on HomeWiFi: trust it and alert everywhere else, alert while on it, or just show the network name</title>
+  <rect width="560" height="362" rx="12" fill="#101010"/>
+  <rect x="0" y="0" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="24" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <rect x="240" y="6" width="182.16" height="26" rx="6" fill="#3a3a3a"/>
+  <text x="250" y="24" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">HomeWiFi  192.168.1.42</text>
+  <circle cx="470" cy="19" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="19" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="19" r="5" fill="#cfcfcf"/>
+  <rect x="140" y="50" width="400" height="292" rx="14" fill="#1b1b1b" stroke="#333"/>
+  <text x="156" y="86" font-size="20" fill="#e6e6e6" font-weight="bold" text-anchor="start">Set up Wi-Fi Watch</text>
+  <text x="156" y="116" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">You&#x27;re on HomeWiFi (192.168.1.42). How should</text>
+  <text x="156" y="136" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Wi-Fi Watch treat it?</text>
+  <rect x="156" y="152" width="368" height="56" rx="16" fill="#63d0df"/>
+  <text x="170" y="176" font-size="14" fill="#111" font-weight="bold" text-anchor="start">Trust it, alert everywhere else</text>
+  <text x="170" y="194" font-size="12" fill="#1d3a3e" font-weight="normal" text-anchor="start">Saves its name, IP range and router</text>
+  <rect x="156" y="220" width="368" height="56" rx="16" fill="#3a3a3a"/>
+  <text x="170" y="244" font-size="14" fill="#fff" font-weight="bold" text-anchor="start">Alert while I&#x27;m on it</text>
+  <text x="170" y="262" font-size="12" fill="#bdbdbd" font-weight="normal" text-anchor="start">For a lab or test network</text>
+  <text x="156" y="298" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="start">Just show the network name for now</text>
+  <text x="156" y="324" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">You can change this later in Settings.</text>
+</svg>

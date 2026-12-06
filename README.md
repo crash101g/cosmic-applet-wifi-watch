@@ -37,27 +37,40 @@ Click the label in the panel to open Wi-Fi Watch. The popup shows your status fi
 - **A status card**: green on a trusted network, red on the wrong one, with a ✓ or ✕ for each check (name, IP range, router).
 - **One-click fixes** while the alert is on: **Switch to** the nearest trusted network, **Trust this network**, or **Quiet for 1 hour**. Quieting turns the label amber and stops the blinking until the hour is up or the network changes.
 - **Your saved networks** with signal strength, whether each one is trusted, and a **Connect** or **Disconnect** button.
-- **Settings…** opens the settings pages: Rules, Alert, Panel label, History and General. Changes save as you make them. Rules are edited as a list of entries, with a **+** button that adds the network you're on now, and a **Try a network** box shows whether a given name and address would alert.
 
-The first time you open it, Wi-Fi Watch asks one question about the network you're on: trust it and alert everywhere else, or alert while you're on it.
-
-### Classic layout
-
-The original layout keeps every setting and the network switcher in one wide popup, with Save and Revert buttons. To use it, go to **Settings… → General → Popup layout → Classic**, or set `ui = "classic"` in the config file. To come back, press **New layout** at the bottom of the classic popup. The pictures below show the classic layout.
-
-**On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the top line says why. *HomeWiFi* is in range, so pick it and press **Connect**:
+**On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the card shows which checks failed. *HomeWiFi* is in range, so one click switches back:
 
 <p align="center">
-  <img src="docs/popup-alert.svg" alt="Wi-Fi Watch popup on an untrusted network: red panel label, alert status line, trusted-network settings, and the saved-network list with HomeWiFi selected and the Connect button enabled" width="820">
+  <img src="docs/popup-alert.svg" alt="Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour buttons, and the saved networks with signal strength and Connect buttons" width="560">
 </p>
 
 **Back where you should be.** This example uses watch mode, which alerts only on the networks you list. After switching, the label is plain again and the popup confirms the connection:
 
 <p align="center">
-  <img src="docs/popup-watch-mode.svg" alt="Wi-Fi Watch popup in watch mode on HomeWiFi: plain panel label, OK status, watched-network settings, and the saved-network list with HomeWiFi connected" width="820">
+  <img src="docs/popup-watch-mode.svg" alt="Wi-Fi Watch popup in watch mode on HomeWiFi: green status card saying it is not a watched network, the saved networks with HomeWiFi connected, and the message Connected to HomeWiFi" width="560">
 </p>
 
-<sub>Illustrations of the classic layout. Network names and addresses are examples.</sub>
+**Settings.** Press **Settings…** for the settings pages: Rules, Alert, Panel label, History and General. Changes save as you make them. Rules are lists of entries, with a **+** button that adds the network, range or router you're on now. **Try a network** shows whether a given name and address would alert. Here the router of *HomeWiFi* isn't trusted yet, so **+ This router** adds it:
+
+<p align="center">
+  <img src="docs/popup-settings.svg" alt="Wi-Fi Watch settings, Rules page: trusted-network mode selected, lists of trusted network names, IP ranges and routers with a + This router button, matching options, and the Try a network box" width="760">
+</p>
+
+**First run.** The first time you open it, Wi-Fi Watch asks one question about the network you're on:
+
+<p align="center">
+  <img src="docs/popup-setup.svg" alt="Wi-Fi Watch first-run screen on HomeWiFi: Trust it, alert everywhere else; Alert while I'm on it; or Just show the network name for now" width="560">
+</p>
+
+### Classic layout
+
+The original layout keeps every setting and the network switcher in one wide popup, with Save and Revert buttons. To use it, go to **Settings… → General → Popup layout → Classic**, or set `ui = "classic"` in the config file. To come back, press **New layout** at the bottom of the classic popup.
+
+<p align="center">
+  <img src="docs/popup-classic.svg" alt="Wi-Fi Watch classic popup on an untrusted network: red panel label, alert status line, trusted-network settings, and the saved-network list with HomeWiFi selected and the Connect button enabled" width="820">
+</p>
+
+<sub>Illustrations of the real layouts. Network names and addresses are examples.</sub>
 
 ---
 

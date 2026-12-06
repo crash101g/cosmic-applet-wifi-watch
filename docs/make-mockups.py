@@ -2,8 +2,10 @@
 """Draws the README mockups of the Wi-Fi Watch popup, using made-up example data.
 
 Usage (from the repo root):  python3 docs/make-mockups.py [output-dir]   (default: docs)
-Writes popup-alert.svg and popup-watch-mode.svg. The layout follows popup_view()
-in src/main.rs; update it here if the popup changes.
+Writes, for the new layout: popup-alert.svg and popup-watch-mode.svg (status_page()),
+popup-settings.svg (settings_page() + rules_settings()) and popup-setup.svg
+(setup_page()); and popup-classic.svg for the classic layout (classic_popup_view()).
+The layouts follow those functions in src/main.rs; update them here if the popup changes.
 """
 import os
 import sys
@@ -78,7 +80,7 @@ class Svg:
         self.rect(x, y, w, 1, "#3a3a3a")
 
 
-def popup(s, d):
+def classic_popup(s, d):
     W = 820
     PX, PY, PW = 20, 52, 780  # popup position/size
     L, R, CW = PX + 20, PX + 20 + 358 + 24, 358
@@ -179,9 +181,9 @@ def popup(s, d):
     s.button(PX + PW - 20 - sw - 8 - rw, by, "Revert", "standard", enabled=d["dirty"])
 
 
-def render(d, title):
+def render_classic(d, title):
     s = Svg()
-    popup(s, d)
+    classic_popup(s, d)
     H = 52 + d["height"] + 20
     head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="820" height="{H}" viewBox="0 0 820 {H}" '
             f'font-family="{FONT}" xml:space="preserve">\n  <title>{escape(title)}</title>\n'
@@ -203,21 +205,356 @@ ALERT = dict(
     connect="Connect", connect_on=True, notice="", dirty=False,
 )
 
-WATCH = dict(
-    alert=False, label="HomeWiFi  192.168.1.42", label_w=196, height=600, trusted=False,
-    status="HomeWiFi  ·  192.168.1.42   —   OK: not a watched network",
-    fields=[("Watched network names (comma-separated)", "CoffeeShop, GuestNet", False),
-            ("Watched IP ranges", "10.0.0.0/24", False)],
-    add_buttons=[("+ Network", True), ("+ IP range", True)],
-    history=True,
-    saved=[("HomeWiFi — connected", True), ("OfficeWiFi — in range", False),
-           ("CoffeeShop", False), ("Phone hotspot", False)],
-    connect="Connect", connect_on=False, notice="Connected to HomeWiFi.", dirty=False,
+# ---------------------------------------------------------------------------
+# New layout (ui = "new")
+# ---------------------------------------------------------------------------
+
+GREEN = "#3fb96f"
+CARD = "#262626"
+SHIELD = "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"
+
+
+def blend(color, alpha, bg="#1b1b1b"):
+    """`color` at `alpha` over `bg`, as a solid colour (some SVG renderers ignore opacity)."""
+    c = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * alpha + y * (1 - alpha)):02x}" for x, y in zip(c, b))
+
+
+def tw(label, size=14):
+    """Rough text width in px."""
+    return len(label) * size * 0.52
+
+
+def shield(s, x, y, size, color, ok):
+    k = size / 24
+    mark = "M8.5 12l2.5 2.5 4.5-5" if ok else "M12 8v5M12 16.5v.5"
+    s.add(f'<g transform="translate({x},{y}) scale({k})" fill="none" stroke="{color}" stroke-width="2" '
+          f'stroke-linecap="round" stroke-linejoin="round"><path d="{SHIELD}"/><path d="{mark}"/></g>')
+
+
+def signal(s, x, y, bars):
+    """Wi-Fi icon, 18 px, top-left at x,y; bars = 0..3 lit arcs."""
+    k = 18 / 24
+    arcs = ["M2 8.5a15 15 0 0 1 20 0", "M5 12a10 10 0 0 1 14 0", "M8.5 15.5a5 5 0 0 1 7 0"]
+    parts = "".join(f'<path d="{a}" stroke="{FG if 3 - i <= bars else "#555"}"/>' for i, a in enumerate(arcs))
+    s.add(f'<g transform="translate({x},{y}) scale({k})" fill="none" stroke-width="2" '
+          f'stroke-linecap="round">{parts}<circle cx="12" cy="19" r="1" fill="{FG}"/></g>')
+
+
+def pill(s, x, y, label, color, bg):
+    w = tw(label, 12) + 18
+    s.add(f'<rect x="{x}" y="{y}" width="{w}" height="20" rx="10" fill="{blend(color, 0.28, bg)}"/>')
+    s.text(x + 9, y + 14, label, 12)
+    return x + w + 6
+
+
+def panel(s, W, label, alert, lx):
+    s.rect(0, 0, W, 38, "#262626")
+    s.text(16, 24, "Workspaces    Applications", 14, "#cfcfcf")
+    w = tw(label) + 22
+    s.rect(lx - 10, 6, w, 26, RED if alert else "#3a3a3a", 6)
+    s.text(lx, 24, label, 14, "#fff")
+    for i in range(3):
+        s.add(f'<circle cx="{W - 90 + i * 25}" cy="19" r="5" fill="#cfcfcf"/>')
+
+
+def popup_frame(s, x, y, w):
+    """Reserve the popup background; call the returned function with the final height."""
+    i = len(s.out)
+    s.out.append("")
+    def close(h):
+        s.out[i] = f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="#1b1b1b" stroke="#333"/>'
+    return close
+
+
+def text_button_right(s, xr, y, label):
+    s.text(xr, y, label, 14, ACCENT, "bold", "end")
+
+
+def status_popup(s, d, px, py):
+    """Follows App::status_page()."""
+    W = 400
+    close = popup_frame(s, px, py, W)
+    L, R = px + 16, px + W - 16
+    CW = R - L
+    y = py + 14
+
+    # status card
+    color = RED if d["alert"] else GREEN
+    card_h = 14 + 32 + 10 + 20 + 10 + 14 + 14
+    card_bg = blend(color, 0.16)
+    s.add(f'<rect x="{L}" y="{y}" width="{CW}" height="{card_h}" rx="10" fill="{card_bg}" '
+          f'stroke="{blend(color, 0.55)}"/>')
+    shield(s, L + 14, y + 14, 32, blend(color, 0.8, "#ffffff"), not d["alert"])
+    s.text(L + 58, y + 28, d["title"], 14, FG, "bold")
+    s.text(L + 58, y + 44, d["where"], 12, DIM)
+    x = L + 14
+    for label, ok in d["pills"]:
+        x = pill(s, x, y + 56, label, GREEN if ok else RED, card_bg)
+    s.text(L + 14, y + 100, d["router"], 12, DIM)
+    y += card_h + 12
+
+    # fixes
+    if d["alert"]:
+        s.button(L, y, d["switch"], w=CW)
+        y += 32 + 8
+        half = (CW - 8) / 2
+        s.button(L, y, "Trust this network", "standard", w=half)
+        s.button(L + half + 8, y, "Quiet for 1 hour", "standard", w=half)
+        y += 32 + 12
+
+    s.divider(L, y, CW)
+    y += 22
+    s.caption(L, y, "Saved networks")
+    y += 8
+    for name, status, bars, action, active in d["saved"]:
+        if active:
+            s.rect(L, y, CW, 48, CARD, 8)
+        signal(s, L + 8, y + 15, bars)
+        s.text(L + 40, y + 21, name, 14)
+        s.text(L + 40, y + 38, status, 12, DIM)
+        if action:
+            text_button_right(s, R - 10, y + 29, action)
+        y += 50
+    if d["notice"]:
+        y += 12
+        s.text(L, y + 4, d["notice"], 14)
+        y += 12
+    y += 10
+    s.divider(L, y, CW)
+    y += 30
+    x = s.text_button(L + 4, y, "Settings…")
+    s.text_button(x, y, "History")
+    text_button_right(s, R - 4, y, "Quit")
+    close(y + 18 - py)
+    return y + 18
+
+
+def render_status(d, title):
+    W = 560
+    s = Svg()
+    panel(s, W, d["label"], d["alert"], 250)
+    end = status_popup(s, d, 140, 50)
+    return wrap(s, W, end + 20, title)
+
+
+def setup_popup(s, px, py):
+    """Follows App::setup_page()."""
+    W = 400
+    close = popup_frame(s, px, py, W)
+    L = px + 16
+    CW = W - 32
+    y = py + 36
+    s.text(L, y, "Set up Wi-Fi Watch", 20, FG, "bold")
+    y += 30
+    s.text(L, y, "You're on HomeWiFi (192.168.1.42). How should")
+    s.text(L, y + 20, "Wi-Fi Watch treat it?")
+    y += 36
+    for title, sub, kind in [("Trust it, alert everywhere else", "Saves its name, IP range and router", "suggested"),
+                             ("Alert while I'm on it", "For a lab or test network", "standard")]:
+        s.rect(L, y, CW, 56, ACCENT if kind == "suggested" else "#3a3a3a", 16)
+        fg, sub_fg = ("#111", "#1d3a3e") if kind == "suggested" else ("#fff", "#bdbdbd")
+        s.text(L + 14, y + 24, title, 14, fg, "bold")
+        s.text(L + 14, y + 42, sub, 12, sub_fg)
+        y += 56 + 12
+    y += 10
+    s.text_button(L, y, "Just show the network name for now")
+    y += 26
+    s.caption(L, y, "You can change this later in Settings.")
+    close(y + 18 - py)
+    return y + 18
+
+
+def render_setup(title):
+    W = 560
+    s = Svg()
+    panel(s, W, "HomeWiFi  192.168.1.42", False, 250)
+    end = setup_popup(s, 140, 50)
+    return wrap(s, W, end + 20, title)
+
+
+NAV_ICONS = {
+    "Rules": f'<path d="{SHIELD}"/>',
+    "Alert": '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/>',
+    "Panel label": '<rect x="3" y="8" width="18" height="8" rx="2"/>',
+    "History": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "General": '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+}
+
+
+def nav_icon(s, x, y, name, color):
+    k = 16 / 24
+    s.add(f'<g transform="translate({x},{y}) scale({k})" fill="none" stroke="{color}" stroke-width="2" '
+          f'stroke-linecap="round" stroke-linejoin="round">{NAV_ICONS[name]}</g>')
+
+
+def chip(s, x, y, label):
+    w = tw(label) + 40
+    s.rect(x, y, w, 28, "#333", 8)
+    s.text(x + 10, y + 19, label)
+    s.text(x + w - 16, y + 19, "×", 15, DIM, "normal", "middle")
+    return x + w + 6
+
+
+def section(s, L, y, CW, title, rows):
+    """A titled settings section: rows = list of (height, draw(y_top))."""
+    if title:
+        s.text(L, y + 14, title, 14, FG, "bold")
+        y += 24
+    h = sum(r[0] for r in rows)
+    s.rect(L, y, CW, h, CARD, 10)
+    for i, (rh, draw) in enumerate(rows):
+        if i:
+            s.divider(L + 12, y, CW - 24)
+        draw(y)
+        y += rh
+    return y + 14
+
+
+def settings_popup(s, px, py):
+    """Follows App::settings_page() and rules_settings()."""
+    W = 720
+    close = popup_frame(s, px, py, W)
+    L = px + 16
+    y = py + 14
+    # header
+    s.add(f'<path d="M{L + 18} {y + 9}l-7 7 7 7" fill="none" stroke="{FG}" stroke-width="2" '
+          f'stroke-linecap="round" stroke-linejoin="round"/>')
+    s.text(L + 40, y + 21, "Wi-Fi Watch settings", 14, FG, "bold")
+    y += 44
+
+    # navigation
+    for i, name in enumerate(NAV_ICONS):
+        ny = y + i * 38
+        sel = i == 0
+        if sel:
+            s.rect(L, ny, 170, 36, blend(ACCENT, 0.18), 8)
+        nav_icon(s, L + 12, ny + 10, name, ACCENT if sel else FG)
+        s.text(L + 38, ny + 23, name, 14, ACCENT if sel else FG)
+
+    # Rules page
+    X = L + 190
+    CW = px + W - 16 - X
+    s.text(X, y + 20, "Rules", 20, FG, "bold")
+    y += 44
+    s.caption(X, y, "Right now: HomeWiFi  —  ⚠ ALERT: router/AP not trusted")
+    y += 24
+    s.text(X, y, "Flash the panel label red when…")
+    y += 12
+    half = (CW - 10) / 2
+    for i, (title, sub) in enumerate([("I'm not on a trusted network", "Best for laptops that travel"),
+                                      ("I'm on a watched network", "Best for a test lab you might forget")]):
+        x = X + i * (half + 10)
+        s.rect(x, y, half, 56, ACCENT if i == 0 else "#3a3a3a", 16)
+        s.text(x + 12, y + 24, title, 14, "#111" if i == 0 else "#fff", "bold")
+        s.text(x + 12, y + 42, sub, 12, "#1d3a3e" if i == 0 else "#bdbdbd")
+    y += 56 + 16
+
+    def chips_row(values):
+        def draw(top):
+            x = X + 12
+            for v in values:
+                x = chip(s, x, top + 12, v)
+        return (52, draw)
+
+    def input_row(placeholder, current=None):
+        def draw(top):
+            iw = CW - 24 - 60 - (tw(current) + 24 if current else 0)
+            s.input(X + 12, top + 12, iw, placeholder, True)
+            s.button(X + 12 + iw + 8, top + 12, "Add", "standard", w=52)
+            if current:
+                s.text_button(X + 12 + iw + 72, top + 33, current)
+        return (56, draw)
+
+    y = section(s, X, y, CW, "Trusted network names",
+                [chips_row(["HomeWiFi", "OfficeWiFi"]), input_row("HomeWiFi")])
+    y = section(s, X, y, CW, "Trusted IP ranges",
+                [chips_row(["192.168.1.0/24", "10.20.0.0/16"]), input_row("192.168.1.0/24 or 192.168.1.")])
+    y = section(s, X, y, CW, "Trusted routers and access points",
+                [chips_row(["02:00:5e:40:00:01"]), input_row("aa:bb:cc:dd:ee:ff", "+ This router")])
+
+    def toggle_row(label):
+        def draw(top):
+            s.text(X + 12, top + 27, label)
+            s.toggler(X + CW - 12, top + 22, True)
+        return (44, draw)
+
+    y = section(s, X, y, CW, "Matching", [toggle_row("Every filled-in list must match (off = any one)"),
+                                          toggle_row("Ignore upper/lower case in names")])
+
+    def tester_inputs(top):
+        w = (CW - 32) / 2
+        s.input(X + 12, top + 12, w, "CoffeeShop")
+        s.input(X + 20 + w, top + 12, w, "10.0.0.37")
+
+    def tester_result(top):
+        s.text(X + 12, top + 24, "Would alert. name not trusted, IP not in trusted ranges,")
+        s.text(X + 12, top + 44, "router/AP not trusted")
+
+    y = section(s, X, y, CW, "Try a network", [(56, tester_inputs), (60, tester_result)])
+    close(y - py)
+    return y
+
+
+def render_settings(title):
+    W = 760
+    s = Svg()
+    panel(s, W, "HomeWiFi  192.168.1.42", True, 330)
+    end = settings_popup(s, 20, 50)
+    return wrap(s, W, end + 20, title)
+
+
+def wrap(s, W, H, title):
+    head = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" '
+            f'font-family="{FONT}" xml:space="preserve">\n  <title>{escape(title)}</title>\n'
+            f'  <rect width="{W}" height="{H}" rx="12" fill="#101010"/>\n')
+    return head + "\n".join("  " + x for x in s.out if x) + "\n</svg>\n"
+
+
+STATUS_ALERT = dict(
+    alert=True, label="CoffeeShop  10.0.0.37", title="Not a trusted network",
+    where="CoffeeShop · 10.0.0.37 · wlp2s0",
+    pills=[("✕ Name", False), ("✕ IP range", False), ("✕ Router", False)],
+    router="Router 02:00:5e:30:00:01  ·  Access point 02:00:5e:30:00:02",
+    switch="Switch to HomeWiFi",
+    saved=[("CoffeeShop", "Connected · not trusted", 3, "Disconnect", True),
+           ("HomeWiFi", "In range · trusted", 2, "Connect", False),
+           ("Phone hotspot", "In range · not trusted", 1, "Connect", False),
+           ("OfficeWiFi", "Out of range · trusted", 0, None, False)],
+    notice="",
+)
+
+STATUS_WATCH = dict(
+    alert=False, label="HomeWiFi  192.168.1.42", title="Not a watched network",
+    where="HomeWiFi · 192.168.1.42 · wlp2s0",
+    pills=[("✓ Not on the watch list", True)],
+    router="Router 02:00:5e:10:00:01  ·  Access point 02:00:5e:10:00:02",
+    saved=[("HomeWiFi", "Connected", 3, "Disconnect", True),
+           ("OfficeWiFi", "In range", 2, "Connect", False),
+           ("CoffeeShop", "Out of range · watched", 0, None, False),
+           ("Phone hotspot", "Out of range", 0, None, False)],
+    notice="Connected to HomeWiFi.",
 )
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
-    open(f"{out}/popup-alert.svg", "w").write(render(
-        ALERT, "Wi-Fi Watch popup on an untrusted network: red panel label, alert status, and the saved-network switcher with HomeWiFi selected"))
-    open(f"{out}/popup-watch-mode.svg", "w").write(render(
-        WATCH, "Wi-Fi Watch popup in watch mode after switching back to HomeWiFi"))
+    files = {
+        "popup-alert.svg": render_status(
+            STATUS_ALERT, "Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range "
+            "and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour, and the saved networks"),
+        "popup-watch-mode.svg": render_status(
+            STATUS_WATCH, "Wi-Fi Watch popup in watch mode on HomeWiFi: green status card, saved networks with "
+            "HomeWiFi connected, and the message Connected to HomeWiFi"),
+        "popup-settings.svg": render_settings(
+            "Wi-Fi Watch settings, Rules page: trusted-network mode, lists of trusted names, IP ranges and routers "
+            "with a button to add this router, matching options, and the Try a network box"),
+        "popup-setup.svg": render_setup(
+            "Wi-Fi Watch first-run screen on HomeWiFi: trust it and alert everywhere else, alert while on it, "
+            "or just show the network name"),
+        "popup-classic.svg": render_classic(
+            ALERT, "Wi-Fi Watch classic popup on an untrusted network: every setting and the saved-network switcher "
+            "in one window"),
+    }
+    for name, svg in files.items():
+        open(f"{out}/{name}", "w").write(svg)
