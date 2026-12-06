@@ -139,7 +139,7 @@ Wi-Fi Watch can keep a **history log** of every network change: time, network, I
 
 ## Install
 
-**Requirements:** COSMIC desktop, NetworkManager, and Rust **1.93 or newer**.
+**Requirements:** COSMIC desktop and NetworkManager. Building from source also needs Rust **1.93 or newer**.
 
 ### Tested on
 
@@ -154,6 +154,20 @@ Wi-Fi Watch was developed and tested on:
 | Rust | 1.100 (needs 1.93 or newer) |
 
 Other Linux distributions running COSMIC with NetworkManager should work, but haven't been tested.
+
+### Prebuilt (no Rust needed)
+
+Each [release](https://github.com/crash101g/cosmic-applet-wifi-watch/releases) has a prebuilt archive for 64-bit x86 PCs with glibc 2.39 or newer (Pop!_OS 24.04 LTS / Ubuntu 24.04 or later):
+
+```bash
+tar -xzf cosmic-applet-wifi-watch-*-x86_64-linux.tar.gz
+cd cosmic-applet-wifi-watch-*-x86_64-linux
+./install.sh
+```
+
+It does the same as the source install below, without the build step. Maintainers make the archive with `./packaging/make-release.sh`.
+
+### From source
 
 ```bash
 # 1. Rust (skip if you already have it; otherwise run `rustup update`)
