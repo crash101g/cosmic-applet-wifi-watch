@@ -32,7 +32,18 @@ Wi-Fi Watch adds three things:
 
 ## What it looks like
 
-Click the label in the panel to open Wi-Fi Watch. All the settings are in this one popup, along with a switcher for your saved networks.
+Click the label in the panel to open Wi-Fi Watch. The popup shows your status first:
+
+- **A status card**: green on a trusted network, red on the wrong one, with a ✓ or ✕ for each check (name, IP range, router).
+- **One-click fixes** while the alert is on: **Switch to** the nearest trusted network, **Trust this network**, or **Quiet for 1 hour**. Quieting turns the label amber and stops the blinking until the hour is up or the network changes.
+- **Your saved networks** with signal strength, whether each one is trusted, and a **Connect** or **Disconnect** button.
+- **Settings…** opens the settings pages: Rules, Alert, Panel label, History and General. Changes save as you make them. Rules are edited as a list of entries, with a **+** button that adds the network you're on now, and a **Try a network** box shows whether a given name and address would alert.
+
+The first time you open it, Wi-Fi Watch asks one question about the network you're on: trust it and alert everywhere else, or alert while you're on it.
+
+### Classic layout
+
+The original layout keeps every setting and the network switcher in one wide popup, with Save and Revert buttons. To use it, go to **Settings… → General → Popup layout → Classic**, or set `ui = "classic"` in the config file. To come back, press **New layout** at the bottom of the classic popup. The pictures below show the classic layout.
 
 **On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the top line says why. *HomeWiFi* is in range, so pick it and press **Connect**:
 
@@ -46,7 +57,7 @@ Click the label in the panel to open Wi-Fi Watch. All the settings are in this o
   <img src="docs/popup-watch-mode.svg" alt="Wi-Fi Watch popup in watch mode on HomeWiFi: plain panel label, OK status, watched-network settings, and the saved-network list with HomeWiFi connected" width="820">
 </p>
 
-<sub>Illustrations of the real layout. Network names and addresses are examples.</sub>
+<sub>Illustrations of the classic layout. Network names and addresses are examples.</sub>
 
 ---
 
@@ -96,8 +107,11 @@ Wi-Fi Watch can keep a **history log** of every network change: time, network, I
 | **Two ways to alert** | **Trusted mode**: everything except your trusted networks blinks red. **Watch mode**: only networks you list blink red. |
 | **Three ways to match a network** | Network name, IP range (`10.0.0.0/24` or `192.168.1.`), and router or access-point MAC address. You choose whether **all** or **any one** must match. |
 | **Instant detection** | Listens for NetworkManager events and reacts in about 1 second. It doesn't check on a timer, so it uses no CPU while idle. |
-| **Quick network switcher** | A list of your saved Wi-Fi networks with the connected and in-range ones first, and a Connect button. It shows 5 at a time and scrolls if you have more. |
-| **Settings window** | Click the label to change everything without editing files. Includes **+ Network**, **+ IP range** and **+ Router** buttons that fill in what you're connected to now. |
+| **Quick network switcher** | A list of your saved Wi-Fi networks with the connected and in-range ones first, their signal strength, and a Connect button on each. It shows 5 at a time and scrolls if you have more. |
+| **One-click fixes** | On the wrong network: switch to a trusted network in range, trust the current one, or quiet the alert for an hour. |
+| **Settings pages** | Change everything without editing files. Changes save at once, and **+** buttons fill in the network, IP range and router you're connected to now. A **Try a network** box tests your rules. |
+| **First-run setup** | One question on first open sets up your first trusted or watched network. |
+| **Classic layout** | Prefer everything in one popup? Switch back in Settings → General. |
 | **History log** | Records every network change. Rotates automatically at 1 MB. |
 | **Behaves like a normal applet** | Starts at login (optional) and has an Exit button. Reopen it from **Applications → Wi-Fi Watch**. |
 | **Customisable alert** | Blinking or solid red, blink speed, alert colours. |
@@ -147,12 +161,12 @@ If the applet doesn't appear within a few seconds, run `pkill cosmic-panel`. The
 
 ## Quick start
 
-1. **Click** the network label in the top panel.
-2. Choose **Flash red when… on any network except trusted ones**.
-3. While connected to a network you trust, press **+ Network**, **+ IP range** and **+ Router**.
-4. Press **Save**.
+1. While connected to a network you trust, **click** the network label in the top panel.
+2. On the setup screen, choose **Trust it, alert everywhere else**.
 
-Repeat step 3 on each network you trust. Everything else will flash red.
+To trust another network, connect to it and press **Trust this network** in the popup. Everything else will flash red.
+
+In the classic layout: choose **Flash red when… on any network except trusted ones**, press **+ Network**, **+ IP range** and **+ Router** on each network you trust, then press **Save**.
 
 ## Configuration
 
@@ -175,6 +189,8 @@ blink_ms     = 500
 poll_seconds = 60                      # safety re-check; changes are detected instantly
 history      = true
 start_at_login = true
+ui             = "new"                 # "classic" = the original all-in-one popup
+setup_done     = true                  # false = show the setup screen again
 ```
 
 An empty list is ignored. For example, `trusted_ssids = []` means only the IP range and router are checked.

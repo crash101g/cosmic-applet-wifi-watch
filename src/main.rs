@@ -67,8 +67,15 @@ trusted_hw = []
 history = true
 history_max_kb = 1024
 
-# Settings popup size (logical pixels, i.e. after display scaling).
-# The layout fits without scrolling at 1080p/150%; a scroll bar appears only if needed.
+# Popup layout: "new" = status first, settings on their own pages;
+# "classic" = the original single window with every setting on it.
+ui = "new"
+
+# Show the one-question setup screen the next time the popup opens.
+setup_done = false
+
+# Classic popup width, and the most height any popup may take
+# (logical pixels, i.e. after display scaling). Taller content scrolls.
 popup_width = 780
 popup_max_height = 640
 "##;
@@ -103,6 +110,10 @@ struct Config {
     /// Settings popup size in logical pixels (after display scaling). Taller content scrolls.
     popup_width: u32,
     popup_max_height: u32,
+    /// "new" (status first + settings pages) or "classic" (the original all-in-one popup).
+    ui: String,
+    /// false = show the first-run setup screen. Missing from older configs, so they default to true.
+    setup_done: bool,
 }
 
 impl Default for Config {
@@ -129,6 +140,8 @@ impl Default for Config {
             history_max_kb: 1024,
             popup_width: 780,
             popup_max_height: 640,
+            ui: "new".into(),
+            setup_done: true,
         }
     }
 }
@@ -152,7 +165,7 @@ fn load_config() -> Config {
                 let _ = std::fs::create_dir_all(dir);
             }
             let _ = std::fs::write(&path, DEFAULT_CONFIG);
-            Config::default()
+            toml::from_str(DEFAULT_CONFIG).unwrap_or_default()
         }
     }
 }
@@ -304,6 +317,8 @@ struct SavedNet {
     ssid: String,
     active: bool,
     in_range: bool,
+    /// Signal strength 0-100 from the last scan, if in range.
+    signal: Option<u8>,
 }
 
 impl SavedNet {
@@ -326,9 +341,14 @@ impl SavedNet {
 async fn load_saved_networks() -> Vec<SavedNet> {
     let (conns, visible) = tokio::join!(
         run("nmcli", &["-t", "-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show"]),
-        run("nmcli", &["-t", "-f", "SSID", "device", "wifi", "list", "--rescan", "no"]),
+        run("nmcli", &["-t", "-f", "SSID,SIGNAL", "device", "wifi", "list", "--rescan", "no"]),
     );
-    let visible: Vec<String> = visible.lines().map(|l| nm_fields(l).remove(0)).collect();
+    // (ssid, signal) for every access point in the last scan
+    let visible: Vec<(String, u8)> = visible
+        .lines()
+        .map(nm_fields)
+        .filter_map(|f| Some((f.first()?.clone(), f.get(1)?.parse().ok()?)))
+        .collect();
     let mut nets = Vec::new();
     for f in conns.lines().map(nm_fields) {
         if f.len() < 4 || f[2] != "802-11-wireless" {
@@ -336,8 +356,10 @@ async fn load_saved_networks() -> Vec<SavedNet> {
         }
         let ssid_out = run("nmcli", &["-g", "802-11-wireless.ssid", "connection", "show", "uuid", &f[1]]).await;
         let ssid = nm_fields(ssid_out.trim_end_matches('\n')).remove(0);
+        let signal = visible.iter().filter(|(v, _)| *v == ssid).map(|(_, s)| *s).max();
         nets.push(SavedNet {
-            in_range: visible.iter().any(|v| *v == ssid),
+            in_range: signal.is_some(),
+            signal,
             name: f[0].clone(),
             uuid: f[1].clone(),
             ssid,
@@ -361,6 +383,21 @@ async fn connect_saved(uuid: String, name: String) -> Result<String, String> {
         let err = String::from_utf8_lossy(&out.stderr);
         let err = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("connection failed");
         Err(format!("Couldn't connect to {name}: {}", err.trim_start_matches("Error: ")))
+    }
+}
+
+async fn disconnect_saved(uuid: String, name: String) -> Result<String, String> {
+    let out = tokio::process::Command::new("nmcli")
+        .args(["connection", "down", "uuid", &uuid])
+        .output()
+        .await
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(format!("Disconnected from {name}."))
+    } else {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let err = err.lines().find(|l| !l.trim().is_empty()).unwrap_or("disconnect failed");
+        Err(format!("Couldn't disconnect from {name}: {}", err.trim_start_matches("Error: ")))
     }
 }
 
@@ -631,6 +668,18 @@ struct App {
     connecting: Option<String>,
     /// Last state written to the history log (without timestamp), to log only changes.
     last_logged: Option<String>,
+    // ----- new layout -----
+    page: Page,
+    /// "Quiet for 1 hour": (network key, until). Ends early when the network changes.
+    quiet: Option<(String, chrono::DateTime<chrono::Local>)>,
+    /// Text being typed into the Names / Ranges / Routers inputs.
+    chip_in: [String; 3],
+    chip_err: Option<(Field, String)>,
+    test_name: String,
+    test_ip: String,
+    poll_in: String,
+    blink_in: String,
+    format_in: String,
 }
 
 #[derive(Clone, Debug)]
@@ -667,10 +716,43 @@ enum Message {
     StartAtLogin(bool),
     AskExit(bool),
     Exit,
+    // ----- new layout -----
+    Show(Page),
+    ConnectNet(usize),
+    DisconnectNet(usize),
+    TrustCurrent,
+    Quiet(bool),
+    SetupTrust,
+    SetupWatch,
+    SetupSkip,
+    SetMode(bool),
+    SetRequireAll(bool),
+    SetIgnoreCase(bool),
+    SetBlink(bool),
+    EditBlinkMs(String),
+    SetFormat(String),
+    EditPollNew(String),
+    SetHistory(bool),
+    /// true = classic layout
+    SetUi(bool),
+    ChipInput(Field, String),
+    ChipAdd(Field),
+    ChipAddCurrent(Field),
+    ChipRemove(Field, usize),
+    TestName(String),
+    TestIp(String),
 }
 
-impl App {
-    fn primary(&self) -> Option<&(String, Ipv4Addr)> {
+/// The alert rules applied to one network state. Used for the live network and for
+/// the "Try a network" tester in settings.
+struct Eval<'a> {
+    c: &'a Config,
+    net: &'a NetState,
+}
+
+impl<'a> Eval<'a> {
+    /// The address shown in the panel: Wi-Fi first, else the first global IPv4.
+    fn primary(&self) -> Option<&'a (String, Ipv4Addr)> {
         self.net
             .addrs
             .iter()
@@ -678,33 +760,32 @@ impl App {
             .or_else(|| self.net.addrs.first())
     }
 
+    fn name_in(&self, name: &str, list: &[String]) -> bool {
+        let ic = self.c.ssid_ignore_case;
+        list.iter().any(|d| if ic { d.to_lowercase() == name.to_lowercase() } else { d == name })
+    }
+
     fn ssid_in(&self, list: &[String]) -> bool {
-        let ic = self.config.ssid_ignore_case;
-        self.net.ssid.as_deref().is_some_and(|s| {
-            list.iter().any(|d| if ic { d.to_lowercase() == s.to_lowercase() } else { d == s })
-        })
+        self.net.ssid.as_deref().is_some_and(|s| self.name_in(s, list))
     }
 
     fn ssid_hit(&self) -> bool {
-        self.ssid_in(&self.config.danger_ssids)
+        self.ssid_in(&self.c.danger_ssids)
     }
 
     fn ip_hit(&self) -> bool {
-        self.net
-            .addrs
-            .iter()
-            .any(|(_, ip)| self.config.danger_subnets.iter().any(|r| ip_matches(*ip, r)))
+        self.net.addrs.iter().any(|(_, ip)| self.c.danger_subnets.iter().any(|r| ip_matches(*ip, r)))
     }
 
     fn trusted_mode(&self) -> bool {
-        self.config.mode == "trusted"
+        self.c.mode == "trusted"
     }
 
     /// Trusted mode: (name trusted, IP trusted, hardware trusted); None = list left empty (not checked).
     /// The IP checked is the one shown in the panel (Wi-Fi first), so e.g. a Docker
     /// bridge address doesn't count against you.
     fn trusted_parts(&self) -> (Option<bool>, Option<bool>, Option<bool>) {
-        let c = &self.config;
+        let c = self.c;
         let name = (!c.trusted_ssids.is_empty()).then(|| self.ssid_in(&c.trusted_ssids));
         let ip = (!c.trusted_subnets.is_empty()).then(|| {
             self.primary().is_some_and(|(_, ip)| c.trusted_subnets.iter().any(|r| ip_matches(*ip, r)))
@@ -724,11 +805,76 @@ impl App {
         let checks: Vec<bool> = [name, ip, hw].into_iter().flatten().collect();
         if checks.is_empty() {
             false // nothing trusted yet: everything alerts
-        } else if self.config.trusted_require_both {
+        } else if self.c.trusted_require_both {
             checks.iter().all(|x| *x)
         } else {
             checks.iter().any(|x| *x)
         }
+    }
+
+    fn alert(&self) -> bool {
+        if self.trusted_mode() {
+            !self.trusted()
+        } else {
+            self.ssid_hit() || self.ip_hit()
+        }
+    }
+
+    /// Trusted mode: why the network isn't trusted.
+    fn reasons(&self) -> Vec<&'static str> {
+        let (name, ip, hw) = self.trusted_parts();
+        let mut why = vec![];
+        if name == Some(false) {
+            why.push("name not trusted");
+        }
+        if ip == Some(false) {
+            why.push("IP not in trusted ranges");
+        }
+        if hw == Some(false) {
+            why.push("router/AP not trusted");
+        }
+        if name.is_none() && ip.is_none() && hw.is_none() {
+            why.push("no trusted networks set yet");
+        }
+        why
+    }
+
+    fn status_text(&self) -> String {
+        if !self.trusted_mode() {
+            return match (self.ssid_hit(), self.ip_hit()) {
+                (true, true) => "⚠ ALERT: watched network name and IP range",
+                (true, false) => "⚠ ALERT: watched network name",
+                (false, true) => "⚠ ALERT: watched IP range",
+                (false, false) => "OK: not a watched network",
+            }
+            .into();
+        }
+        if self.trusted() {
+            return "OK: trusted network".into();
+        }
+        format!("⚠ ALERT: {}", self.reasons().join(", "))
+    }
+}
+
+impl App {
+    fn eval(&self) -> Eval<'_> {
+        Eval { c: &self.config, net: &self.net }
+    }
+
+    fn primary(&self) -> Option<&(String, Ipv4Addr)> {
+        self.eval().primary()
+    }
+
+    fn trusted_mode(&self) -> bool {
+        self.eval().trusted_mode()
+    }
+
+    fn alert(&self) -> bool {
+        self.eval().alert()
+    }
+
+    fn status_text(&self) -> String {
+        self.eval().status_text()
     }
 
     fn log_if_changed(&mut self) {
@@ -755,50 +901,12 @@ impl App {
         }
     }
 
-    fn alert(&self) -> bool {
-        if self.trusted_mode() {
-            !self.trusted()
-        } else {
-            self.ssid_hit() || self.ip_hit()
-        }
-    }
-
     /// The /24 range of the address shown in the panel, e.g. "192.168.1.0/24".
     fn current_range(&self) -> Option<String> {
         self.primary().map(|(_, ip)| {
             let o = ip.octets();
             format!("{}.{}.{}.0/24", o[0], o[1], o[2])
         })
-    }
-
-    fn status_text(&self) -> String {
-        if !self.trusted_mode() {
-            return match (self.ssid_hit(), self.ip_hit()) {
-                (true, true) => "⚠ ALERT: watched network name and IP range",
-                (true, false) => "⚠ ALERT: watched network name",
-                (false, true) => "⚠ ALERT: watched IP range",
-                (false, false) => "OK: not a watched network",
-            }
-            .into();
-        }
-        if self.trusted() {
-            return "OK: trusted network".into();
-        }
-        let (name, ip, hw) = self.trusted_parts();
-        let mut why = vec![];
-        if name == Some(false) {
-            why.push("name not trusted");
-        }
-        if ip == Some(false) {
-            why.push("IP not in trusted ranges");
-        }
-        if hw == Some(false) {
-            why.push("router/AP not trusted");
-        }
-        if name.is_none() && ip.is_none() && hw.is_none() {
-            why.push("no trusted networks set yet");
-        }
-        format!("⚠ ALERT: {}", why.join(", "))
     }
 
     fn label(&self) -> String {
@@ -865,7 +973,7 @@ impl App {
         }
     }
 
-    fn popup_view(&self) -> Element<'_, Message> {
+    fn classic_popup_view(&self) -> Element<'_, Message> {
         let d = &self.draft;
         let ip = self.primary().map(|(_, ip)| ip.to_string()).unwrap_or_else(|| "none".into());
         let status = format!(
@@ -1069,6 +1177,7 @@ impl App {
                 .push(button::destructive("Exit Wi-Fi Watch").on_press(Message::AskExit(true)))
                 .push(button::text("Config file").on_press(Message::OpenConfigFile))
                 .push(button::text("History").on_press(Message::OpenHistory))
+                .push(button::text("New layout").on_press(Message::SetUi(false)))
                 .push(container(notice).width(Length::Fill).center_x(Length::Fill))
                 .push(revert_btn)
                 .push(save_btn)
@@ -1101,6 +1210,776 @@ impl App {
     }
 }
 
+// ---------------------------------------------------------------------------
+// New popup layout ("ui = new"): a status page first, settings on their own pages,
+// and a one-question setup screen on first run. The classic all-in-one popup is
+// classic_popup_view(); "ui = classic" brings it back.
+// ---------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    Status,
+    Setup,
+    Settings(Section),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Section {
+    Rules,
+    Alert,
+    Label,
+    History,
+    General,
+}
+
+impl Section {
+    const ALL: [Section; 5] = [Section::Rules, Section::Alert, Section::Label, Section::History, Section::General];
+
+    fn title(self) -> &'static str {
+        match self {
+            Section::Rules => "Rules",
+            Section::Alert => "Alert",
+            Section::Label => "Panel label",
+            Section::History => "History",
+            Section::General => "General",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Section::Rules => "security-high-symbolic",
+            Section::Alert => "dialog-warning-symbolic",
+            Section::Label => "format-text-plaintext-symbolic",
+            Section::History => "document-open-recent-symbolic",
+            Section::General => "preferences-system-symbolic",
+        }
+    }
+}
+
+/// One of the editable rule lists. Which config list it means depends on the mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Field {
+    Names = 0,
+    Ranges = 1,
+    Routers = 2,
+}
+
+fn rule_list(c: &Config, f: Field) -> &Vec<String> {
+    match (c.mode == "trusted", f) {
+        (true, Field::Names) => &c.trusted_ssids,
+        (true, Field::Ranges) => &c.trusted_subnets,
+        (false, Field::Names) => &c.danger_ssids,
+        (false, Field::Ranges) => &c.danger_subnets,
+        (_, Field::Routers) => &c.trusted_hw,
+    }
+}
+
+fn rule_list_mut(c: &mut Config, f: Field) -> &mut Vec<String> {
+    match (c.mode == "trusted", f) {
+        (true, Field::Names) => &mut c.trusted_ssids,
+        (true, Field::Ranges) => &mut c.trusted_subnets,
+        (false, Field::Names) => &mut c.danger_ssids,
+        (false, Field::Ranges) => &mut c.danger_subnets,
+        (_, Field::Routers) => &mut c.trusted_hw,
+    }
+}
+
+/// Add `value` to a rule list unless it's already there. Ok(false) = already present.
+fn add_rule(c: &mut Config, f: Field, value: &str) -> Result<bool, String> {
+    let value = value.trim();
+    let value = match f {
+        Field::Names => value.to_string(),
+        Field::Ranges => {
+            validate_subnet(value)?;
+            value.to_string()
+        }
+        Field::Routers => normalize_mac(value).ok_or_else(|| format!("\"{value}\" is not a MAC address (aa:bb:cc:dd:ee:ff)"))?,
+    };
+    if value.is_empty() {
+        return Ok(false);
+    }
+    let ic = c.ssid_ignore_case;
+    let list = rule_list_mut(c, f);
+    let present = list.iter().any(|x| match f {
+        Field::Names if ic => x.eq_ignore_ascii_case(&value),
+        Field::Routers => normalize_mac(x).as_deref() == Some(value.as_str()),
+        _ => *x == value,
+    });
+    if !present {
+        list.push(value);
+    }
+    Ok(!present)
+}
+
+fn green() -> Color {
+    Color::from_rgb8(0x3f, 0xb9, 0x6f)
+}
+
+fn amber() -> Color {
+    Color::from_rgb8(0xe0, 0x9b, 0x2d)
+}
+
+/// A card tinted with `color`, readable on light and dark themes (the text keeps the theme colour).
+fn tinted(color: Color) -> cosmic::theme::Container<'static> {
+    cosmic::theme::Container::custom(move |_| iced_container::Style {
+        background: Some(Background::Color(Color { a: 0.16, ..color })),
+        border: Border { radius: 10.0.into(), width: 1.0, color: Color { a: 0.55, ..color } },
+        ..Default::default()
+    })
+}
+
+fn pill<'a>(label: String, color: Color) -> Element<'a, Message> {
+    container(text::caption(label))
+        .padding([2, 9])
+        .class(cosmic::theme::Container::custom(move |_| iced_container::Style {
+            background: Some(Background::Color(Color { a: 0.28, ..color })),
+            border: Border { radius: 10.0.into(), ..Default::default() },
+            ..Default::default()
+        }))
+        .into()
+}
+
+fn spacer<'a>() -> Element<'a, Message> {
+    container(text::body("")).width(Length::Fill).into()
+}
+
+fn signal_icon(n: &SavedNet) -> &'static str {
+    match n.signal {
+        Some(s) if s >= 75 => "network-wireless-signal-excellent-symbolic",
+        Some(s) if s >= 50 => "network-wireless-signal-good-symbolic",
+        Some(s) if s >= 25 => "network-wireless-signal-ok-symbolic",
+        Some(_) => "network-wireless-signal-weak-symbolic",
+        None => "network-wireless-signal-none-symbolic",
+    }
+}
+
+impl App {
+    fn new(core: Core, config: Config) -> Self {
+        App {
+            core,
+            draft: Draft::from_config(&config),
+            poll_in: config.poll_seconds.to_string(),
+            blink_in: config.blink_ms.to_string(),
+            format_in: config.format.clone(),
+            config,
+            net: NetState::default(),
+            blink_on: true,
+            popup: None,
+            notice: None,
+            confirm_exit: false,
+            saved: vec![],
+            saved_labels: vec![],
+            selected_net: None,
+            connecting: None,
+            last_logged: None,
+            page: Page::Status,
+            quiet: None,
+            chip_in: Default::default(),
+            chip_err: None,
+            test_name: String::new(),
+            test_ip: String::new(),
+        }
+    }
+
+    fn classic(&self) -> bool {
+        self.config.ui == "classic"
+    }
+
+    /// Change the config and save it at once (the new layout has no Save button).
+    fn apply(&mut self, f: impl FnOnce(&mut Config)) {
+        let mut c = self.config.clone();
+        f(&mut c);
+        match save_config(&c) {
+            Ok(()) => {
+                self.config = c;
+                self.draft = Draft::from_config(&self.config);
+                self.log_if_changed();
+            }
+            Err(e) => self.notice = Some((true, format!("Could not save: {e}"))),
+        }
+    }
+
+    /// Identifies the current network, so "quiet for 1 hour" ends when the network changes.
+    fn net_key(&self) -> String {
+        format!("{:?}|{:?}", self.net.ssid, self.primary().map(|(_, ip)| *ip))
+    }
+
+    fn quieted(&self) -> bool {
+        matches!(&self.quiet, Some((k, until)) if *k == self.net_key() && chrono::Local::now() < *until)
+    }
+
+    fn current_value(&self, f: Field) -> Option<String> {
+        match f {
+            Field::Names => self.net.ssid.clone(),
+            Field::Ranges => self.current_range(),
+            Field::Routers => self.net.gw_mac.clone(),
+        }
+    }
+
+    /// "trusted" / "not trusted" / "watched" for a saved network, judged by its name only.
+    fn name_tag(&self, ssid: &str) -> Option<&'static str> {
+        let e = self.eval();
+        if e.trusted_mode() {
+            (!self.config.trusted_ssids.is_empty())
+                .then(|| if e.name_in(ssid, &self.config.trusted_ssids) { "trusted" } else { "not trusted" })
+        } else {
+            e.name_in(ssid, &self.config.danger_ssids).then_some("watched")
+        }
+    }
+
+    /// The saved network to offer in "Switch to …": in range, not this one, and OK by name.
+    fn switch_candidate(&self) -> Option<usize> {
+        self.saved.iter().position(|n| {
+            n.in_range
+                && !n.active
+                && match self.name_tag(&n.ssid) {
+                    Some("trusted") => true,
+                    None => !self.trusted_mode(),
+                    _ => false,
+                }
+        })
+    }
+
+    fn popup_view(&self) -> Element<'_, Message> {
+        if self.classic() {
+            return self.classic_popup_view();
+        }
+        let (content, w): (Element<Message>, f32) = match self.page {
+            Page::Status => (self.status_page(), 400.0),
+            Page::Setup => (self.setup_page(), 400.0),
+            Page::Settings(s) => (self.settings_page(s), 720.0),
+        };
+        let h = self.config.popup_max_height.clamp(200, 2000) as f32;
+        let body = container(scrollable::vertical(container(content).padding([14, 16, 14, 16]))).max_height(h);
+        self.core
+            .applet
+            .popup_container(body)
+            .limits(Limits::NONE.min_height(1.0).min_width(w).max_width(w).max_height(h + 4.0))
+            .into()
+    }
+
+    fn notice_view(&self) -> Option<Element<'_, Message>> {
+        self.notice.as_ref().map(|(err, msg)| {
+            let t = text::body(msg.clone());
+            if *err {
+                t.class(cosmic::theme::Text::Color(Color::from_rgb8(0xe0, 0x40, 0x40))).into()
+            } else {
+                t.into()
+            }
+        })
+    }
+
+    fn exit_confirm(&self) -> Element<'_, Message> {
+        let login_note = if self.config.start_at_login {
+            "It returns at next login."
+        } else {
+            "Reopen it from Applications → Wi-Fi Watch."
+        };
+        column::with_capacity(2)
+            .spacing(8)
+            .push(text::body(format!("Quit Wi-Fi Watch? {login_note}")))
+            .push(
+                row::with_capacity(3)
+                    .spacing(8)
+                    .push(spacer())
+                    .push(button::standard("Cancel").on_press(Message::AskExit(false)))
+                    .push(button::destructive("Quit").on_press(Message::Exit)),
+            )
+            .into()
+    }
+
+    // ---------- status page ----------
+
+    fn status_page(&self) -> Element<'_, Message> {
+        let e = self.eval();
+        let alert = e.alert();
+        let quiet = alert && self.quieted();
+        let red = parse_hex(&self.config.alert_background, Color::from_rgb8(0xd0, 0x1b, 0x1b));
+        let no_rules = e.trusted_mode() && e.reasons().contains(&"no trusted networks set yet");
+
+        let title = match (e.trusted_mode(), alert) {
+            (true, true) if no_rules => "No trusted networks yet",
+            (true, true) => "Not a trusted network",
+            (true, false) => "Trusted network",
+            (false, true) => "Watched network",
+            (false, false) => "Not a watched network",
+        };
+        let (color, icon_name) = if quiet {
+            (amber(), "security-medium-symbolic")
+        } else if alert {
+            (red, "security-low-symbolic")
+        } else {
+            (green(), "security-high-symbolic")
+        };
+        let where_ = match (&self.net.ssid, self.primary()) {
+            (Some(s), Some((i, ip))) => format!("{s} · {ip} · {i}"),
+            (Some(s), None) => format!("{s} · no IP address"),
+            (None, Some((i, ip))) => format!("Not on Wi-Fi · {ip} · {i}"),
+            (None, None) => "Not connected".into(),
+        };
+
+        let mut pills = row::with_capacity(3).spacing(6);
+        if e.trusted_mode() {
+            let (name, ip, hw) = e.trusted_parts();
+            for (label, part) in [("Name", name), ("IP range", ip), ("Router", hw)] {
+                if let Some(ok) = part {
+                    let mark = if ok { "✓" } else { "✕" };
+                    pills = pills.push(pill(format!("{mark} {label}"), if ok { green() } else { red }));
+                }
+            }
+        } else {
+            if e.ssid_hit() {
+                pills = pills.push(pill("✕ Watched name".into(), red));
+            }
+            if e.ip_hit() {
+                pills = pills.push(pill("✕ Watched IP range".into(), red));
+            }
+            if !alert {
+                pills = pills.push(pill("✓ Not on the watch list".into(), green()));
+            }
+        }
+
+        let mut card = column::with_capacity(5)
+            .spacing(10)
+            .push(
+                row::with_capacity(2)
+                    .spacing(12)
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(cosmic::widget::icon::from_name(icon_name).size(32).icon())
+                    .push(column::with_capacity(2).spacing(2).push(text::heading(title)).push(text::caption(where_))),
+            )
+            .push(pills);
+        if self.net.gw_mac.is_some() || self.net.bssid.is_some() {
+            card = card.push(text::caption(format!(
+                "Router {}  ·  Access point {}",
+                self.net.gw_mac.as_deref().unwrap_or("?"),
+                self.net.bssid.as_deref().unwrap_or("?")
+            )));
+        }
+        if quiet {
+            if let Some((_, until)) = &self.quiet {
+                card = card.push(text::caption(format!(
+                    "Alert quieted until {} or until the network changes",
+                    until.format("%H:%M")
+                )));
+            }
+        }
+
+        let mut col = column::with_capacity(10)
+            .spacing(12)
+            .push(container(card).padding(14).width(Length::Fill).class(tinted(color)));
+
+        // Fixes, offered only while the alert is on.
+        if no_rules {
+            col = col.push(
+                button::suggested("Set up…").width(Length::Fill).on_press(Message::Show(Page::Setup)),
+            );
+        } else if alert && !quiet {
+            if let Some(i) = self.switch_candidate() {
+                let b = button::suggested(format!("Switch to {}", self.saved[i].name)).width(Length::Fill);
+                col = col.push(if self.connecting.is_none() { b.on_press(Message::ConnectNet(i)) } else { b });
+            }
+            let mut r = row::with_capacity(2).spacing(8);
+            if e.trusted_mode() && self.net.ssid.is_some() {
+                r = r.push(button::standard("Trust this network").width(Length::Fill).on_press(Message::TrustCurrent));
+            }
+            r = r.push(button::standard("Quiet for 1 hour").width(Length::Fill).on_press(Message::Quiet(true)));
+            col = col.push(r);
+        } else if quiet {
+            col = col.push(button::standard("Alert again now").width(Length::Fill).on_press(Message::Quiet(false)));
+        }
+
+        col = col.push(divider::horizontal::default()).push(text::caption("Saved networks"));
+        col = col.push(self.network_list());
+        if let Some(n) = self.notice_view() {
+            col = col.push(n);
+        }
+        col = col.push(divider::horizontal::default());
+        col = col.push(if self.confirm_exit {
+            self.exit_confirm()
+        } else {
+            row::with_capacity(4)
+                .spacing(4)
+                .align_y(cosmic::iced::Alignment::Center)
+                .push(button::text("Settings…").on_press(Message::Show(Page::Settings(Section::Rules))))
+                .push(button::text("History").on_press(Message::OpenHistory))
+                .push(spacer())
+                .push(button::text("Quit").on_press(Message::AskExit(true)))
+                .into()
+        });
+        col.into()
+    }
+
+    fn network_list(&self) -> Element<'_, Message> {
+        const ROW_H: f32 = 48.0;
+        const MAX_ROWS: usize = 5;
+        if self.saved.is_empty() {
+            return text::body("No saved Wi-Fi networks").into();
+        }
+        let mut list = column::with_capacity(self.saved.len()).spacing(2);
+        for (i, n) in self.saved.iter().enumerate() {
+            let mut status = vec![if n.active {
+                "Connected"
+            } else if n.in_range {
+                "In range"
+            } else {
+                "Out of range"
+            }];
+            if let Some(tag) = self.name_tag(&n.ssid) {
+                status.push(tag);
+            }
+            let busy = self.connecting.is_some();
+            let action: Option<Element<Message>> = if self.connecting.as_deref() == Some(n.name.as_str()) {
+                Some(button::text(if n.active { "Disconnecting…" } else { "Connecting…" }).into())
+            } else if n.active {
+                let b = button::text("Disconnect");
+                Some(if busy { b } else { b.on_press(Message::DisconnectNet(i)) }.into())
+            } else if n.in_range {
+                let b = button::text("Connect");
+                Some(if busy { b } else { b.on_press(Message::ConnectNet(i)) }.into())
+            } else {
+                None
+            };
+            let name = if n.ssid.is_empty() || n.ssid == n.name {
+                n.name.clone()
+            } else {
+                format!("{} ({})", n.name, n.ssid)
+            };
+            let mut r = row::with_capacity(3)
+                .spacing(12)
+                .align_y(cosmic::iced::Alignment::Center)
+                .push(cosmic::widget::icon::from_name(signal_icon(n)).size(18).icon())
+                .push(
+                    column::with_capacity(2)
+                        .width(Length::Fill)
+                        .push(text::body(name))
+                        .push(text::caption(status.join(" · "))),
+                );
+            if let Some(a) = action {
+                r = r.push(a);
+            }
+            let item = container(r).padding([4, 8]).height(Length::Fixed(ROW_H)).align_y(cosmic::iced::Alignment::Center);
+            list = list.push(if n.active { item.class(cosmic::theme::Container::Card) } else { item });
+        }
+        if self.saved.len() > MAX_ROWS {
+            scrollable(container(list).padding([0, 12, 0, 0]))
+                .height(Length::Fixed(MAX_ROWS as f32 * (ROW_H + 2.0)))
+                .width(Length::Fill)
+                .into()
+        } else {
+            list.into()
+        }
+    }
+
+    // ---------- first run ----------
+
+    fn setup_page(&self) -> Element<'_, Message> {
+        let big = |title: &'static str, sub: &'static str, suggested: bool, msg: Message| {
+            button::custom(column::with_capacity(2).spacing(2).push(text::heading(title)).push(text::caption(sub)))
+                .class(if suggested { cosmic::theme::Button::Suggested } else { cosmic::theme::Button::Standard })
+                .padding([10, 14])
+                .width(Length::Fill)
+                .on_press(msg)
+        };
+        let mut col = column::with_capacity(6).spacing(12).push(text::title4("Set up Wi-Fi Watch"));
+        match (&self.net.ssid, self.primary()) {
+            (Some(ssid), ip) => {
+                let ip = ip.map(|(_, ip)| format!(" ({ip})")).unwrap_or_default();
+                col = col
+                    .push(text::body(format!("You're on {ssid}{ip}. How should Wi-Fi Watch treat it?")))
+                    .push(big(
+                        "Trust it, alert everywhere else",
+                        "Saves its name, IP range and router",
+                        true,
+                        Message::SetupTrust,
+                    ))
+                    .push(big("Alert while I'm on it", "For a lab or test network", false, Message::SetupWatch));
+            }
+            (None, _) => {
+                col = col.push(text::body(
+                    "You're not on Wi-Fi right now. Connect to a network you trust, then open this again.",
+                ));
+            }
+        }
+        col.push(button::text("Just show the network name for now").on_press(Message::SetupSkip))
+            .push(text::caption("You can change this later in Settings."))
+            .into()
+    }
+
+    // ---------- settings ----------
+
+    fn settings_page(&self, section: Section) -> Element<'_, Message> {
+        let mut nav = column::with_capacity(Section::ALL.len()).spacing(2).width(Length::Fixed(170.0));
+        for s in Section::ALL {
+            nav = nav.push(
+                button::custom(
+                    row::with_capacity(2)
+                        .spacing(10)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(cosmic::widget::icon::from_name(s.icon()).size(16).icon())
+                        .push(text::body(s.title())),
+                )
+                .class(cosmic::theme::Button::ListItem([8.0; 4]))
+                .selected(s == section)
+                .padding([8, 12])
+                .width(Length::Fill)
+                .on_press(Message::Show(Page::Settings(s))),
+            );
+        }
+        let content: Element<Message> = match section {
+            Section::Rules => self.rules_settings(),
+            Section::Alert => self.alert_settings(),
+            Section::Label => self.label_settings(),
+            Section::History => self.history_settings(),
+            Section::General => self.general_settings(),
+        };
+        let mut right = column::with_capacity(3).spacing(14).width(Length::Fill).push(text::title4(section.title())).push(content);
+        if let Some(n) = self.notice_view() {
+            right = right.push(n);
+        }
+        column::with_capacity(2)
+            .spacing(12)
+            .push(
+                row::with_capacity(2)
+                    .spacing(8)
+                    .align_y(cosmic::iced::Alignment::Center)
+                    .push(
+                        button::icon(cosmic::widget::icon::from_name("go-previous-symbolic"))
+                            .on_press(Message::Show(Page::Status)),
+                    )
+                    .push(text::heading("Wi-Fi Watch settings")),
+            )
+            .push(row::with_capacity(2).spacing(20).push(nav).push(right))
+            .into()
+    }
+
+    fn chips(&self, f: Field) -> Element<'_, Message> {
+        let list = rule_list(&self.config, f);
+        if list.is_empty() {
+            return text::caption("None yet. An empty list is ignored.").into();
+        }
+        let chips: Vec<Element<Message>> = list
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                container(
+                    row::with_capacity(2)
+                        .spacing(2)
+                        .align_y(cosmic::iced::Alignment::Center)
+                        .push(text::body(v.clone()))
+                        .push(
+                            button::icon(cosmic::widget::icon::from_name("window-close-symbolic"))
+                                .extra_small()
+                                .on_press(Message::ChipRemove(f, i)),
+                        ),
+                )
+                .padding([0, 2, 0, 10])
+                .class(cosmic::theme::Container::Card)
+                .into()
+            })
+            .collect();
+        cosmic::widget::flex_row(chips).column_spacing(6).row_spacing(6).into()
+    }
+
+    fn chip_editor(&self, f: Field, title: &'static str, placeholder: &'static str) -> Element<'_, Message> {
+        let mut input = row::with_capacity(3)
+            .spacing(8)
+            .align_y(cosmic::iced::Alignment::Center)
+            .push(
+                text_input(placeholder, &self.chip_in[f as usize])
+                    .on_input(move |v| Message::ChipInput(f, v))
+                    .on_submit(move |_| Message::ChipAdd(f))
+                    .width(Length::Fill),
+            )
+            .push(button::standard("Add").on_press(Message::ChipAdd(f)));
+        if let Some(cur) = self.current_value(f) {
+            let present = {
+                let mut c = self.config.clone();
+                add_rule(&mut c, f, &cur) == Ok(false)
+            };
+            if !present {
+                let label = if f == Field::Routers { "+ This router".to_string() } else { format!("+ {cur}") };
+                input = input.push(button::text(label).on_press(Message::ChipAddCurrent(f)));
+            }
+        }
+        let mut sec = settings::section().title(title).add(self.chips(f)).add(input);
+        if let Some((ef, msg)) = &self.chip_err {
+            if *ef == f {
+                sec = sec.add(
+                    text::caption(msg.clone()).class(cosmic::theme::Text::Color(Color::from_rgb8(0xe0, 0x40, 0x40))),
+                );
+            }
+        }
+        sec.into()
+    }
+
+    fn rules_settings(&self) -> Element<'_, Message> {
+        let trusted = self.trusted_mode();
+        let mode_card = |sel: bool, title: &'static str, sub: &'static str, v: bool| {
+            button::custom(column::with_capacity(2).spacing(2).push(text::heading(title)).push(text::caption(sub)))
+                .class(if sel { cosmic::theme::Button::Suggested } else { cosmic::theme::Button::Standard })
+                .padding([10, 12])
+                .width(Length::Fill)
+                .on_press(Message::SetMode(v))
+        };
+        let now = format!(
+            "Right now: {}  —  {}",
+            self.net.ssid.as_deref().unwrap_or("not on Wi-Fi"),
+            self.status_text()
+        );
+        let mut col = column::with_capacity(8)
+            .spacing(14)
+            .push(text::caption(now))
+            .push(text::body("Flash the panel label red when…"))
+            .push(
+                row::with_capacity(2)
+                    .spacing(10)
+                    .push(mode_card(trusted, "I'm not on a trusted network", "Best for laptops that travel", true))
+                    .push(mode_card(!trusted, "I'm on a watched network", "Best for a test lab you might forget", false)),
+            );
+        if trusted {
+            col = col
+                .push(self.chip_editor(Field::Names, "Trusted network names", "HomeWiFi"))
+                .push(self.chip_editor(Field::Ranges, "Trusted IP ranges", "192.168.1.0/24 or 192.168.1."))
+                .push(self.chip_editor(Field::Routers, "Trusted routers and access points", "aa:bb:cc:dd:ee:ff"));
+        } else {
+            col = col
+                .push(self.chip_editor(Field::Names, "Watched network names", "dangerzone"))
+                .push(self.chip_editor(Field::Ranges, "Watched IP ranges", "10.0.0.0/24 or 10.0.0."));
+        }
+        let mut opts = settings::section().title("Matching");
+        if trusted {
+            opts = opts.add(settings::item(
+                "Every filled-in list must match (off = any one)",
+                toggler(self.config.trusted_require_both).on_toggle(Message::SetRequireAll),
+            ));
+        }
+        opts = opts.add(settings::item(
+            "Ignore upper/lower case in names",
+            toggler(self.config.ssid_ignore_case).on_toggle(Message::SetIgnoreCase),
+        ));
+        col.push(opts).push(self.tester()).into()
+    }
+
+    fn tester(&self) -> Element<'_, Message> {
+        let ip = self.test_ip.trim();
+        let result = if self.test_name.trim().is_empty() && ip.is_empty() {
+            "Type a network name and/or address to see whether it would alert.".to_string()
+        } else {
+            match (ip.is_empty(), ip.parse::<Ipv4Addr>()) {
+                (false, Err(_)) => format!("\"{ip}\" is not an IPv4 address"),
+                (_, parsed) => {
+                    let net = NetState {
+                        ssid: Some(self.test_name.trim().to_string()).filter(|s| !s.is_empty()),
+                        addrs: parsed.ok().map(|a| ("wlan0".to_string(), a)).into_iter().collect(),
+                        wifi_ifaces: vec!["wlan0".into()],
+                        ..Default::default()
+                    };
+                    let e = Eval { c: &self.config, net: &net };
+                    let mut r = if e.alert() {
+                        format!("Would alert. {}", e.status_text().trim_start_matches("⚠ ALERT: "))
+                    } else {
+                        "Would not alert.".to_string()
+                    };
+                    if e.trusted_mode() && !self.config.trusted_hw.is_empty() {
+                        r.push_str(" (A test network has no router, so the router check fails here.)");
+                    }
+                    r
+                }
+            }
+        };
+        settings::section()
+            .title("Try a network")
+            .add(
+                row::with_capacity(2)
+                    .spacing(8)
+                    .push(text_input("Network name", &self.test_name).on_input(Message::TestName).width(Length::Fill))
+                    .push(text_input("IP address", &self.test_ip).on_input(Message::TestIp).width(Length::Fill)),
+            )
+            .add(text::body(result))
+            .into()
+    }
+
+    fn alert_settings(&self) -> Element<'_, Message> {
+        settings::section()
+            .add(settings::item("Blink (off = solid red)", toggler(self.config.blink).on_toggle(Message::SetBlink)))
+            .add(settings::item(
+                "Blink speed (milliseconds, 100-5000)",
+                text_input("500", &self.blink_in).on_input(Message::EditBlinkMs).width(Length::Fixed(90.0)),
+            ))
+            .add(text::caption(
+                "\"Quiet for 1 hour\" in the popup turns the alert amber and stops the blinking until the hour is up or the network changes.",
+            ))
+            .into()
+    }
+
+    fn label_settings(&self) -> Element<'_, Message> {
+        let presets = [("Name + IP", "{ssid}  {ip}"), ("Name", "{ssid}"), ("IP", "{ip}"), ("Interface + IP", "{iface} {ip}")];
+        let mut pr = row::with_capacity(presets.len()).spacing(6);
+        for (label, fmt) in presets {
+            let b = button::standard(label);
+            pr = pr.push(if self.format_in == fmt { b } else { b.on_press(Message::SetFormat(fmt.into())) });
+        }
+        settings::section()
+            .add(
+                column::with_capacity(3)
+                    .spacing(6)
+                    .push(text::caption("Text shown in the panel. Placeholders: {ssid} {ip} {iface}"))
+                    .push(text_input("{ssid}  {ip}", &self.format_in).on_input(Message::SetFormat).width(Length::Fill))
+                    .push(text::caption(format!("Preview: {}", self.label()))),
+            )
+            .add(pr)
+            .into()
+    }
+
+    fn history_settings(&self) -> Element<'_, Message> {
+        settings::section()
+            .add(settings::item("Keep a history log", toggler(self.config.history).on_toggle(Message::SetHistory)))
+            .add(text::caption(format!(
+                "Every network change goes to {}. It rotates at {} KB.",
+                history_path().display(),
+                self.config.history_max_kb
+            )))
+            .add(button::standard("Open history").on_press(Message::OpenHistory))
+            .into()
+    }
+
+    fn general_settings(&self) -> Element<'_, Message> {
+        let classic = self.classic();
+        let mut col = column::with_capacity(4)
+            .spacing(14)
+            .push(
+                settings::section()
+                    .add(settings::item(
+                        "Start automatically at login",
+                        toggler(self.config.start_at_login).on_toggle(Message::StartAtLogin),
+                    ))
+                    .add(settings::item(
+                        "Safety re-check (seconds)",
+                        text_input("60", &self.poll_in).on_input(Message::EditPollNew).width(Length::Fixed(90.0)),
+                    )),
+            )
+            .push(
+                settings::section()
+                    .title("Popup layout")
+                    .add(radio("Status first, settings on their own pages", false, Some(classic), Message::SetUi))
+                    .add(radio("Classic: every setting in one window", true, Some(classic), Message::SetUi)),
+            )
+            .push(
+                row::with_capacity(3)
+                    .spacing(8)
+                    .push(button::standard("Open config file").on_press(Message::OpenConfigFile))
+                    .push(button::standard("Run setup again").on_press(Message::Show(Page::Setup))),
+            );
+        col = col.push(if self.confirm_exit {
+            self.exit_confirm()
+        } else {
+            button::destructive("Quit Wi-Fi Watch").on_press(Message::AskExit(true)).into()
+        });
+        col.into()
+    }
+}
+
 impl cosmic::Application for App {
     type Executor = cosmic::executor::Default;
     type Flags = ();
@@ -1116,21 +1995,7 @@ impl cosmic::Application for App {
 
     fn init(core: Core, _: ()) -> (Self, Task<Message>) {
         let config = load_config();
-        let app = App {
-            core,
-            draft: Draft::from_config(&config),
-            config,
-            net: NetState::default(),
-            blink_on: true,
-            popup: None,
-            notice: None,
-            confirm_exit: false,
-            saved: vec![],
-            saved_labels: vec![],
-            selected_net: None,
-            connecting: None,
-            last_logged: None,
-        };
+        let app = App::new(core, config);
         ensure_helper_files();
         (app, cosmic::task::future(async { Message::Net(probe().await) }))
     }
@@ -1154,6 +2019,9 @@ impl cosmic::Application for App {
             }
             Message::Net(n) => {
                 self.net = n;
+                if self.quiet.as_ref().is_some_and(|(k, _)| *k != self.net_key()) {
+                    self.quiet = None;
+                }
                 self.log_if_changed();
             }
             Message::Blink => self.blink_on = !self.blink_on,
@@ -1254,6 +2122,145 @@ impl cosmic::Application for App {
                     Err(e) => self.notice = Some((true, format!("Could not save: {e}"))),
                 }
             }
+            Message::Show(p) => {
+                self.page = p;
+                self.notice = None;
+                self.chip_err = None;
+                self.confirm_exit = false;
+                self.poll_in = self.config.poll_seconds.to_string();
+                self.blink_in = self.config.blink_ms.to_string();
+                self.format_in = self.config.format.clone();
+            }
+            Message::ConnectNet(i) => {
+                self.selected_net = Some(i);
+                return self.update(Message::ConnectSelected);
+            }
+            Message::DisconnectNet(i) => {
+                if let Some(n) = self.saved.get(i).cloned() {
+                    self.connecting = Some(n.name.clone());
+                    self.notice = None;
+                    return cosmic::task::future(async move {
+                        Message::ConnectDone(disconnect_saved(n.uuid, n.name).await)
+                    });
+                }
+            }
+            Message::TrustCurrent => {
+                let values: Vec<(Field, String)> = [Field::Names, Field::Ranges, Field::Routers]
+                    .into_iter()
+                    .filter_map(|f| self.current_value(f).map(|v| (f, v)))
+                    .collect();
+                self.apply(|c| {
+                    for (f, v) in &values {
+                        let _ = add_rule(c, *f, v);
+                    }
+                });
+                if !self.alert() {
+                    self.notice = Some((false, format!("{} is now trusted.", self.net.ssid.as_deref().unwrap_or("This network"))));
+                } else {
+                    // e.g. "every list must match" with other trusted networks' entries: say what's still missing
+                    self.notice = Some((false, format!("Added. Still alerting: {}.", self.eval().reasons().join(", "))));
+                }
+            }
+            Message::Quiet(on) => {
+                self.quiet = on.then(|| (self.net_key(), chrono::Local::now() + chrono::Duration::hours(1)));
+            }
+            Message::SetupTrust | Message::SetupWatch => {
+                let trust = matches!(message, Message::SetupTrust);
+                let values: Vec<(Field, String)> = [Field::Names, Field::Ranges, Field::Routers]
+                    .into_iter()
+                    .filter(|f| trust || *f != Field::Routers)
+                    .filter_map(|f| self.current_value(f).map(|v| (f, v)))
+                    .collect();
+                self.apply(|c| {
+                    c.setup_done = true;
+                    c.mode = if trust { "trusted" } else { "watch" }.into();
+                    if !trust {
+                        // replace the example entries from the default config
+                        let d = Config::default();
+                        if c.danger_ssids == d.danger_ssids {
+                            c.danger_ssids.clear();
+                        }
+                        if c.danger_subnets == d.danger_subnets {
+                            c.danger_subnets.clear();
+                        }
+                    }
+                    for (f, v) in &values {
+                        let _ = add_rule(c, *f, v);
+                    }
+                });
+                self.page = Page::Status;
+            }
+            Message::SetupSkip => {
+                self.apply(|c| c.setup_done = true);
+                self.page = Page::Status;
+            }
+            Message::SetMode(v) => self.apply(|c| c.mode = if v { "trusted" } else { "watch" }.into()),
+            Message::SetRequireAll(v) => self.apply(|c| c.trusted_require_both = v),
+            Message::SetIgnoreCase(v) => self.apply(|c| c.ssid_ignore_case = v),
+            Message::SetBlink(v) => self.apply(|c| c.blink = v),
+            Message::EditBlinkMs(v) => {
+                self.blink_in = v.chars().filter(char::is_ascii_digit).take(4).collect();
+                match self.blink_in.parse::<u64>() {
+                    Ok(n) if (100..=5000).contains(&n) => self.apply(|c| c.blink_ms = n),
+                    _ => {}
+                }
+            }
+            Message::SetFormat(v) => {
+                self.format_in = v.clone();
+                if !v.trim().is_empty() {
+                    self.apply(|c| c.format = v);
+                }
+            }
+            Message::EditPollNew(v) => {
+                self.poll_in = v.chars().filter(char::is_ascii_digit).take(4).collect();
+                match self.poll_in.parse::<u64>() {
+                    Ok(n) if (1..=3600).contains(&n) => self.apply(|c| c.poll_seconds = n),
+                    _ => {}
+                }
+            }
+            Message::SetHistory(v) => self.apply(|c| c.history = v),
+            Message::SetUi(classic) => {
+                self.apply(|c| c.ui = if classic { "classic" } else { "new" }.into());
+                self.page = Page::Status;
+                self.notice = None;
+                self.confirm_exit = false;
+            }
+            Message::ChipInput(f, v) => {
+                self.chip_in[f as usize] = v;
+                if self.chip_err.as_ref().is_some_and(|(ef, _)| *ef == f) {
+                    self.chip_err = None;
+                }
+            }
+            Message::ChipAdd(f) => {
+                let mut c = self.config.clone();
+                // A comma-separated paste adds several at once.
+                let items = split_list(&self.chip_in[f as usize]);
+                match items.iter().try_for_each(|v| add_rule(&mut c, f, v).map(|_| ())) {
+                    Ok(()) => {
+                        self.apply(|cfg| *cfg = c);
+                        self.chip_in[f as usize].clear();
+                        self.chip_err = None;
+                    }
+                    Err(e) => self.chip_err = Some((f, e)),
+                }
+            }
+            Message::ChipAddCurrent(f) => {
+                if let Some(v) = self.current_value(f) {
+                    let mut c = self.config.clone();
+                    match add_rule(&mut c, f, &v) {
+                        Ok(_) => self.apply(|cfg| *cfg = c),
+                        Err(e) => self.chip_err = Some((f, e)),
+                    }
+                }
+            }
+            Message::ChipRemove(f, i) => self.apply(|c| {
+                let list = rule_list_mut(c, f);
+                if i < list.len() {
+                    list.remove(i);
+                }
+            }),
+            Message::TestName(v) => self.test_name = v,
+            Message::TestIp(v) => self.test_ip = v,
             Message::AskExit(v) => self.confirm_exit = v,
             Message::Exit => {
                 // The panel restarts applets that merely exit, so take it out of the
@@ -1271,7 +2278,7 @@ impl cosmic::Application for App {
         // Safety-net check (also reloads the config file); network changes arrive instantly via nm_events.
         let poll = time::every(Duration::from_secs(self.config.poll_seconds.max(1))).map(|_| Message::Poll);
         let events = Subscription::run(nm_events);
-        if self.alert() && self.config.blink {
+        if self.alert() && self.config.blink && !self.quieted() {
             let blink = time::every(Duration::from_millis(self.config.blink_ms.max(100))).map(|_| Message::Blink);
             Subscription::batch([poll, events, blink])
         } else {
@@ -1280,10 +2287,21 @@ impl cosmic::Application for App {
     }
 
     fn view(&self) -> Element<'_, Message> {
-        let alert_lit = self.alert() && (!self.config.blink || self.blink_on);
+        let quiet = self.alert() && self.quieted();
+        let alert_lit = self.alert() && !quiet && (!self.config.blink || self.blink_on);
         let label = self.core.applet.text(self.label());
 
-        let inner: Element<Message> = if alert_lit {
+        let inner: Element<Message> = if quiet {
+            container(label)
+                .padding([2, 8])
+                .class(cosmic::theme::Container::custom(|_| iced_container::Style {
+                    background: Some(Background::Color(amber())),
+                    text_color: Some(Color::from_rgb8(0x1b, 0x1b, 0x1b)),
+                    border: Border { radius: 6.0.into(), ..Default::default() },
+                    ..Default::default()
+                }))
+                .into()
+        } else if alert_lit {
             let bg = parse_hex(&self.config.alert_background, Color::from_rgb8(0xd0, 0x1b, 0x1b));
             let fg = parse_hex(&self.config.alert_text, Color::WHITE);
             container(label)
@@ -1317,6 +2335,8 @@ impl cosmic::Application for App {
                             state.draft = Draft::from_config(&state.config);
                             state.notice = None;
                             state.confirm_exit = false;
+                            state.page = if state.config.setup_done { Page::Status } else { Page::Setup };
+                            state.chip_err = None;
                             let mut ps = state.core.applet.get_popup_settings(
                                 state.core.main_window_id().unwrap(),
                                 new_id,
@@ -1419,26 +2439,14 @@ mod tests {
         assert_eq!(wings_without_applet(&added).unwrap(), empty);
     }
     fn app_with(cfg: Config, ssid: Option<&str>, ips: &[(&str, &str)]) -> App {
-        App {
-            core: Core::default(),
-            draft: Draft::from_config(&cfg),
-            config: cfg,
-            net: NetState {
-                ssid: ssid.map(String::from),
-                addrs: ips.iter().map(|(i, a)| (i.to_string(), a.parse().unwrap())).collect(),
-                wifi_ifaces: vec!["wlan0".into()],
-                ..Default::default()
-            },
-            blink_on: true,
-            popup: None,
-            notice: None,
-            confirm_exit: false,
-            saved: vec![],
-            saved_labels: vec![],
-            selected_net: None,
-            connecting: None,
-            last_logged: None,
-        }
+        let mut a = App::new(Core::default(), cfg);
+        a.net = NetState {
+            ssid: ssid.map(String::from),
+            addrs: ips.iter().map(|(i, a)| (i.to_string(), a.parse().unwrap())).collect(),
+            wifi_ifaces: vec!["wlan0".into()],
+            ..Default::default()
+        };
+        a
     }
 
     #[test]
@@ -1496,6 +2504,59 @@ mod tests {
         let c: Config = toml::from_str("danger_ssids = [\"x\"]\npoll_seconds = 5\n").unwrap();
         assert_eq!(c.mode, "watch");
         assert!(c.trusted_require_both);
+    }
+    #[test]
+    fn first_run_and_layout_defaults() {
+        let fresh: Config = toml::from_str(DEFAULT_CONFIG).unwrap();
+        assert!(!fresh.setup_done, "a new install shows the setup screen");
+        assert_eq!(fresh.ui, "new");
+        let old: Config = toml::from_str("mode = \"trusted\"\n").unwrap();
+        assert!(old.setup_done, "existing configs skip the setup screen");
+        assert_eq!(old.ui, "new");
+        let classic: Config = toml::from_str("ui = \"classic\"\n").unwrap();
+        assert_eq!(classic.ui, "classic");
+    }
+    #[test]
+    fn rule_editing() {
+        let mut c = Config::default();
+        c.mode = "trusted".into();
+        assert_eq!(add_rule(&mut c, Field::Names, "HomeWiFi"), Ok(true));
+        assert_eq!(add_rule(&mut c, Field::Names, "homewifi"), Ok(false), "ignore case: duplicate");
+        assert!(add_rule(&mut c, Field::Ranges, "10.0.0.0/33").is_err());
+        assert_eq!(add_rule(&mut c, Field::Ranges, "192.168.1.0/24"), Ok(true));
+        assert!(add_rule(&mut c, Field::Routers, "nope").is_err());
+        assert_eq!(add_rule(&mut c, Field::Routers, "02-00-5E-10-00-01"), Ok(true));
+        assert_eq!(add_rule(&mut c, Field::Routers, "02:00:5e:10:00:01"), Ok(false));
+        assert_eq!(c.trusted_ssids, vec!["HomeWiFi"]);
+        assert_eq!(c.trusted_hw, vec!["02:00:5e:10:00:01"]);
+        assert_eq!(c.danger_ssids, vec!["dangerzone"], "watch lists untouched in trusted mode");
+        c.mode = "watch".into();
+        assert_eq!(add_rule(&mut c, Field::Names, "lab"), Ok(true));
+        assert_eq!(c.danger_ssids, vec!["dangerzone", "lab"]);
+    }
+    #[test]
+    fn quiet_and_switch() {
+        let mut c = Config::default();
+        c.mode = "trusted".into();
+        c.trusted_ssids = vec!["HomeWiFi".into()];
+        let mut a = app_with(c, Some("CoffeeShop"), &[("wlan0", "10.0.0.37")]);
+        assert!(a.alert() && !a.quieted());
+        a.quiet = Some((a.net_key(), chrono::Local::now() + chrono::Duration::hours(1)));
+        assert!(a.quieted());
+        a.net.addrs = vec![("wlan0".into(), "10.0.0.38".parse().unwrap())];
+        assert!(!a.quieted(), "quiet ends when the network changes");
+        let net = |name: &str, active, in_range| SavedNet {
+            name: name.into(),
+            uuid: name.into(),
+            ssid: name.into(),
+            active,
+            in_range,
+            signal: in_range.then_some(60),
+        };
+        a.saved = vec![net("CoffeeShop", true, true), net("Guest", false, true), net("HomeWiFi", false, true)];
+        assert_eq!(a.switch_candidate(), Some(2), "only a trusted network in range is offered");
+        a.saved[2].in_range = false;
+        assert_eq!(a.switch_candidate(), None);
     }
     #[test]
     fn nm() {
