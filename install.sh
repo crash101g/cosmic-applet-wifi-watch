@@ -1,22 +1,32 @@
 #!/usr/bin/env bash
-# Builds and installs the Wi-Fi Watch COSMIC applet for the current user, and adds it to the top panel.
+# Installs the Wi-Fi Watch COSMIC applet for the current user, and adds it to the top panel.
+#  - In a source checkout (Cargo.toml next to this script): builds it first.
+#  - In an extracted release archive (prebuilt binary next to this script): installs that binary,
+#    no Rust needed.
 set -euo pipefail
 cd "$(dirname "$0")"
 ID=dev.local.CosmicAppletWifiWatch
 BIN="$HOME/.local/bin/cosmic-applet-wifi-watch"
 
-# rustup installs to ~/.cargo/bin, which isn't always on PATH (e.g. if ~/.cargo/env isn't sourced).
-if ! command -v cargo >/dev/null 2>&1; then
-  if [ -x "$HOME/.cargo/bin/cargo" ]; then
-    export PATH="$HOME/.cargo/bin:$PATH"
-  else
-    echo "Error: cargo not found. Install Rust first: https://rustup.rs" >&2
-    exit 1
+if [ -f Cargo.toml ]; then
+  # rustup installs to ~/.cargo/bin, which isn't always on PATH (e.g. if ~/.cargo/env isn't sourced).
+  if ! command -v cargo >/dev/null 2>&1; then
+    if [ -x "$HOME/.cargo/bin/cargo" ]; then
+      export PATH="$HOME/.cargo/bin:$PATH"
+    else
+      echo "Error: cargo not found. Install Rust first: https://rustup.rs" >&2
+      exit 1
+    fi
   fi
+  cargo build --release
+  install -Dm755 target/release/cosmic-applet-wifi-watch "$BIN"
+elif [ -x ./cosmic-applet-wifi-watch ]; then
+  install -Dm755 ./cosmic-applet-wifi-watch "$BIN"
+else
+  echo "Error: run this from the source folder (to build) or from an extracted release archive" >&2
+  echo "(with the prebuilt cosmic-applet-wifi-watch next to install.sh)." >&2
+  exit 1
 fi
-
-cargo build --release
-install -Dm755 target/release/cosmic-applet-wifi-watch "$BIN"
 
 install -Dm644 /dev/stdin "$HOME/.local/share/applications/$ID.desktop" <<DESK
 [Desktop Entry]
