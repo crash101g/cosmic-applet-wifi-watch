@@ -36,7 +36,7 @@ Click the label in the panel to open Wi-Fi Watch. The popup shows your status fi
 
 - **A status card**: green on a trusted network, red on the wrong one, with a ✓ or ✕ for each check (name, IP range, router).
 - **One-click fixes** while the alert is on: **Switch to** the nearest trusted network, **Trust this network**, or **Quiet for 1 hour**. Quieting turns the label amber and stops the blinking until the hour is up or the network changes.
-- **Your saved networks** with signal strength, whether each one is trusted, and a **Connect** or **Disconnect** button.
+- **Your saved networks** with signal strength, whether each one is trusted. Click a network to connect to it; the one you're on has a **Disconnect** button.
 
 **On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the card shows which checks failed. *HomeWiFi* is in range, so one click switches back:
 
@@ -120,7 +120,7 @@ Wi-Fi Watch can keep a **history log** of every network change: time, network, I
 | **Two ways to alert** | **Trusted mode**: everything except your trusted networks blinks red. **Watch mode**: only networks you list blink red. |
 | **Three ways to match a network** | Network name, IP range (`10.0.0.0/24` or `192.168.1.`), and router or access-point MAC address. You choose whether **all** or **any one** must match. |
 | **Instant detection** | Listens for NetworkManager events and reacts in about 1 second. It doesn't check on a timer, so it uses no CPU while idle. |
-| **Quick network switcher** | A list of your saved Wi-Fi networks with the connected and in-range ones first, their signal strength, and a Connect button on each. It shows 5 at a time and scrolls if you have more. |
+| **Quick network switcher** | A list of your saved Wi-Fi networks with the connected and in-range ones first, their signal strength. Click one to connect to it, or Disconnect from the one you're on. It shows 5 at a time and scrolls if you have more. |
 | **One-click fixes** | On the wrong network: switch to a trusted network in range, trust the current one, or quiet the alert for an hour. |
 | **Settings pages** | Change everything without editing files. Changes save at once, and **+** buttons fill in the network, IP range and router you're connected to now. A **Try a network** box tests your rules. |
 | **First-run setup** | One question on first open sets up your first trusted or watched network. |

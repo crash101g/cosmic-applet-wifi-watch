@@ -1638,16 +1638,19 @@ impl App {
                 status.push(tag);
             }
             let busy = self.connecting.is_some();
-            let action: Option<Element<Message>> = if self.connecting.as_deref() == Some(n.name.as_str()) {
-                Some(button::text(if n.active { "Disconnecting…" } else { "Connecting…" }).into())
+            let this_busy = self.connecting.as_deref() == Some(n.name.as_str());
+            if this_busy && !n.active {
+                status = vec!["Connecting…"];
+            }
+            // Only the connected network gets a button; the others are joined by
+            // clicking their row, like COSMIC's own Wi-Fi list.
+            let action: Option<Element<Message>> = if this_busy && n.active {
+                Some(button::text("Disconnecting…").into())
             } else if n.active {
                 let b = button::text("Disconnect");
                 Some(if busy { b } else { b.on_press(Message::DisconnectNet(i)) }.into())
             } else {
-                // Offered even when the last scan didn't see it: scan results go
-                // stale while connected, and NetworkManager will say if it's not found.
-                let b = button::text("Connect");
-                Some(if busy { b } else { b.on_press(Message::ConnectNet(i)) }.into())
+                None
             };
             let name = if n.ssid.is_empty() || n.ssid == n.name {
                 n.name.clone()
@@ -1667,8 +1670,22 @@ impl App {
             if let Some(a) = action {
                 r = r.push(a);
             }
-            let item = container(r).padding([4, 8]).height(Length::Fixed(ROW_H)).align_y(cosmic::iced::Alignment::Center);
-            list = list.push(if n.active { item.class(cosmic::theme::Container::Card) } else { item });
+            if n.active {
+                // no background: like COSMIC's own list, "Connected" marks it
+                list = list.push(
+                    container(r).padding([4, 8]).height(Length::Fixed(ROW_H)).align_y(cosmic::iced::Alignment::Center),
+                );
+            } else {
+                // Clickable even when the last scan didn't see it: scan results go
+                // stale while connected, and NetworkManager will say if it's not found.
+                let item = button::custom(container(r).height(Length::Fill).align_y(cosmic::iced::Alignment::Center))
+                    // the same style as COSMIC's own applet menus: highlights on hover
+                    .class(cosmic::theme::Button::AppletMenu)
+                    .padding([4, 8])
+                    .height(Length::Fixed(ROW_H))
+                    .width(Length::Fill);
+                list = list.push(if busy { item } else { item.on_press(Message::ConnectNet(i)) });
+            }
         }
         if self.saved.len() > MAX_ROWS {
             scrollable(container(list).padding([0, 12, 0, 0]))
