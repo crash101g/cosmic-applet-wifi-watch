@@ -371,6 +371,15 @@ async fn load_saved_networks() -> Vec<SavedNet> {
     nets
 }
 
+/// While connected, NetworkManager's cached scan often holds only the current
+/// access point, so every other saved network would look out of range. Ask for a
+/// fresh scan, give it time to finish, then reload the list.
+async fn rescan_saved_networks() -> Vec<SavedNet> {
+    run("nmcli", &["device", "wifi", "rescan"]).await;
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    load_saved_networks().await
+}
+
 async fn connect_saved(uuid: String, name: String) -> Result<String, String> {
     let out = tokio::process::Command::new("nmcli")
         .args(["--wait", "30", "connection", "up", "uuid", &uuid])
@@ -1634,11 +1643,11 @@ impl App {
             } else if n.active {
                 let b = button::text("Disconnect");
                 Some(if busy { b } else { b.on_press(Message::DisconnectNet(i)) }.into())
-            } else if n.in_range {
+            } else {
+                // Offered even when the last scan didn't see it: scan results go
+                // stale while connected, and NetworkManager will say if it's not found.
                 let b = button::text("Connect");
                 Some(if busy { b } else { b.on_press(Message::ConnectNet(i)) }.into())
-            } else {
-                None
             };
             let name = if n.ssid.is_empty() || n.ssid == n.name {
                 n.name.clone()
@@ -2032,6 +2041,7 @@ impl cosmic::Application for App {
                     cosmic::task::message(cosmic::Action::Surface(a)),
                     cosmic::task::future(async { Message::Net(probe().await) }),
                     cosmic::task::future(async { Message::SavedNets(load_saved_networks().await) }),
+                    cosmic::task::future(async { Message::SavedNets(rescan_saved_networks().await) }),
                 ]);
             }
             Message::PopupClosed(id) => {
