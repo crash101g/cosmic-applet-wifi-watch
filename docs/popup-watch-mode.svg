@@ -18,7 +18,6 @@
   <text x="170" y="164" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Router 02:00:5e:10:00:01  ·  Access point 02:00:5e:10:00:02</text>
   <rect x="156" y="190" width="368" height="1" rx="0" fill="#3a3a3a"/>
   <text x="156" y="212" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Saved networks</text>
-  <rect x="156" y="220" width="368" height="48" rx="8" fill="#262626"/>
   <g transform="translate(164,235) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#e6e6e6"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#e6e6e6"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="241" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">HomeWiFi</text>
   <text x="196" y="258" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Connected</text>
@@ -26,7 +25,6 @@
   <g transform="translate(164,285) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#555"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#e6e6e6"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="291" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">OfficeWiFi</text>
   <text x="196" y="308" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">In range</text>
-  <text x="514" y="299" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="end">Connect</text>
   <g transform="translate(164,335) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#555"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#555"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#555"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="341" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">CoffeeShop</text>
   <text x="196" y="358" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Out of range · watched</text>

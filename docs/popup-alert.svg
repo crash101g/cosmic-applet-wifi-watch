@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="560" height="582" viewBox="0 0 560 582" font-family="'Fira Sans','Open Sans','Segoe UI',sans-serif" xml:space="preserve">
-  <title>Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour, and the saved networks</title>
+  <title>Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour, and the saved networks with the mouse over HomeWiFi</title>
   <rect width="560" height="582" rx="12" fill="#101010"/>
   <rect x="0" y="0" width="560" height="38" rx="0" fill="#262626"/>
   <text x="16" y="24" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
@@ -34,19 +34,17 @@
   </g>
   <rect x="156" y="274" width="368" height="1" rx="0" fill="#3a3a3a"/>
   <text x="156" y="296" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Saved networks</text>
-  <rect x="156" y="304" width="368" height="48" rx="8" fill="#262626"/>
   <g transform="translate(164,319) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#e6e6e6"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#e6e6e6"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="325" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">CoffeeShop</text>
   <text x="196" y="342" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Connected · not trusted</text>
   <text x="514" y="333" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="end">Disconnect</text>
+  <rect x="156" y="354" width="368" height="48" rx="0" fill="#333333"/>
   <g transform="translate(164,369) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#555"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#e6e6e6"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="375" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">HomeWiFi</text>
   <text x="196" y="392" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">In range · trusted</text>
-  <text x="514" y="383" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="end">Connect</text>
   <g transform="translate(164,419) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#555"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#555"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="425" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Phone hotspot</text>
   <text x="196" y="442" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">In range · not trusted</text>
-  <text x="514" y="433" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="end">Connect</text>
   <g transform="translate(164,469) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#555"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#555"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#555"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
   <text x="196" y="475" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">OfficeWiFi</text>
   <text x="196" y="492" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Out of range · trusted</text>

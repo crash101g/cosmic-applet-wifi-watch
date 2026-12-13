@@ -26,7 +26,7 @@ Wi-Fi Watch adds three things:
 
 - 👀 **Visibility.** The network name and IP are always in the corner of your screen. You don't have to click anything or open a terminal.
 - 🚨 **A warning you won't miss.** A blinking red label appears within about a second of joining the wrong network.
-- 🔀 **A one-click fix.** Click the label, pick the right saved network, and press **Connect**.
+- 🔀 **A one-click fix.** Click the label, then click the right saved network.
 
 ---
 
@@ -41,7 +41,7 @@ Click the label in the panel to open Wi-Fi Watch. The popup shows your status fi
 **On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the card shows which checks failed. *HomeWiFi* is in range, so one click switches back:
 
 <p align="center">
-  <img src="docs/popup-alert.svg" alt="Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour buttons, and the saved networks with signal strength and Connect buttons" width="560">
+  <img src="docs/popup-alert.svg" alt="Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour buttons, and the saved networks with signal strength, the mouse over HomeWiFi" width="560">
 </p>
 
 **Back where you should be.** This example uses watch mode, which alerts only on the networks you list. After switching, the label is plain again and the popup confirms the connection:
@@ -120,7 +120,7 @@ Wi-Fi Watch can keep a **history log** of every network change: time, network, I
 | **Two ways to alert** | **Trusted mode**: everything except your trusted networks blinks red. **Watch mode**: only networks you list blink red. |
 | **Three ways to match a network** | Network name, IP range (`10.0.0.0/24` or `192.168.1.`), and router or access-point MAC address. You choose whether **all** or **any one** must match. |
 | **Instant detection** | Listens for NetworkManager events and reacts in about 1 second. It doesn't check on a timer, so it uses no CPU while idle. |
-| **Quick network switcher** | A list of your saved Wi-Fi networks with the connected and in-range ones first, their signal strength. Click one to connect to it, or Disconnect from the one you're on. It shows 5 at a time and scrolls if you have more. |
+| **Quick network switcher** | A list of your saved Wi-Fi networks, the connected and in-range ones first, with their signal strength. Click one to connect to it, or Disconnect from the one you're on. It shows 5 at a time and scrolls if you have more. |
 | **One-click fixes** | On the wrong network: switch to a trusted network in range, trust the current one, or quiet the alert for an hour. |
 | **Settings pages** | Change everything without editing files. Changes save at once, and **+** buttons fill in the network, IP range and router you're connected to now. A **Try a network** box tests your rules. |
 | **First-run setup** | One question on first open sets up your first trusted or watched network. |

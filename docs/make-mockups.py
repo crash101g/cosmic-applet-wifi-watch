@@ -211,6 +211,7 @@ ALERT = dict(
 
 GREEN = "#3fb96f"
 CARD = "#262626"
+HOVER = "#333333"  # an applet-menu row under the mouse
 SHIELD = "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"
 
 
@@ -308,9 +309,11 @@ def status_popup(s, d, px, py):
     y += 22
     s.caption(L, y, "Saved networks")
     y += 8
+    # Rows other than the connected one are buttons that connect when clicked;
+    # d["hover"] names the one drawn as if under the mouse.
     for name, status, bars, action, active in d["saved"]:
-        if active:
-            s.rect(L, y, CW, 48, CARD, 8)
+        if name == d.get("hover"):
+            s.rect(L, y, CW, 48, HOVER)
         signal(s, L + 8, y + 15, bars)
         s.text(L + 40, y + 21, name, 14)
         s.text(L + 40, y + 38, status, 12, DIM)
@@ -519,9 +522,10 @@ STATUS_ALERT = dict(
     router="Router 02:00:5e:30:00:01  ·  Access point 02:00:5e:30:00:02",
     switch="Switch to HomeWiFi",
     saved=[("CoffeeShop", "Connected · not trusted", 3, "Disconnect", True),
-           ("HomeWiFi", "In range · trusted", 2, "Connect", False),
-           ("Phone hotspot", "In range · not trusted", 1, "Connect", False),
+           ("HomeWiFi", "In range · trusted", 2, None, False),
+           ("Phone hotspot", "In range · not trusted", 1, None, False),
            ("OfficeWiFi", "Out of range · trusted", 0, None, False)],
+    hover="HomeWiFi",
     notice="",
 )
 
@@ -531,7 +535,7 @@ STATUS_WATCH = dict(
     pills=[("✓ Not on the watch list", True)],
     router="Router 02:00:5e:10:00:01  ·  Access point 02:00:5e:10:00:02",
     saved=[("HomeWiFi", "Connected", 3, "Disconnect", True),
-           ("OfficeWiFi", "In range", 2, "Connect", False),
+           ("OfficeWiFi", "In range", 2, None, False),
            ("CoffeeShop", "Out of range · watched", 0, None, False),
            ("Phone hotspot", "Out of range", 0, None, False)],
     notice="Connected to HomeWiFi.",
@@ -542,7 +546,7 @@ if __name__ == "__main__":
     files = {
         "popup-alert.svg": render_status(
             STATUS_ALERT, "Wi-Fi Watch popup on an untrusted network: red status card with a cross for name, IP range "
-            "and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour, and the saved networks"),
+            "and router, a Switch to HomeWiFi button, Trust this network and Quiet for 1 hour, and the saved networks with the mouse over HomeWiFi"),
         "popup-watch-mode.svg": render_status(
             STATUS_WATCH, "Wi-Fi Watch popup in watch mode on HomeWiFi: green status card, saved networks with "
             "HomeWiFi connected, and the message Connected to HomeWiFi"),
