@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="532" viewBox="0 0 560 532" font-family="'Fira Sans','Open Sans','Segoe UI',sans-serif" xml:space="preserve">
+  <title>Wi-Fi Watch popup in watch mode on the watched network LabNet: red status card with crosses for the watched name and IP range, Switch to HomeWiFi and Quiet for 1 hour buttons</title>
+  <rect width="560" height="532" rx="12" fill="#101010"/>
+  <rect x="0" y="0" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="24" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <rect x="240" y="6" width="145.76" height="26" rx="6" fill="#d01b1b"/>
+  <text x="250" y="24" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">LabNet  10.0.0.15</text>
+  <circle cx="470" cy="19" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="19" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="19" r="5" fill="#cfcfcf"/>
+  <rect x="140" y="50" width="400" height="462" rx="14" fill="#1b1b1b" stroke="#333"/>
+  <rect x="156" y="64" width="368" height="114" rx="10" fill="#381b1b" stroke="#7f1b1b"/>
+  <g transform="translate(170,78) scale(1.3333333333333333)" fill="none" stroke="#d94949" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16.5v.5"/></g>
+  <text x="214" y="92" font-size="14" fill="#e6e6e6" font-weight="bold" text-anchor="start">Watched network</text>
+  <text x="214" y="108" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">LabNet · 10.0.0.15 · wlp2s0</text>
+  <rect x="170" y="120" width="105.36" height="20" rx="10" fill="#631b1b"/>
+  <text x="179" y="134" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">✕ Watched name</text>
+  <rect x="281.36" y="120" width="130.32" height="20" rx="10" fill="#631b1b"/>
+  <text x="290.36" y="134" font-size="12" fill="#e6e6e6" font-weight="normal" text-anchor="start">✕ Watched IP range</text>
+  <text x="170" y="164" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Router 02:00:5e:50:00:01  ·  Access point 02:00:5e:50:00:02</text>
+  <g>
+  <rect x="156" y="190" width="368" height="32" rx="16" fill="#63d0df"/>
+  <text x="340.0" y="211" font-size="14" fill="#111" font-weight="bold" text-anchor="middle">Switch to HomeWiFi</text>
+  </g>
+  <g>
+  <rect x="156" y="230" width="368" height="32" rx="16" fill="#3a3a3a"/>
+  <text x="340.0" y="251" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">Quiet for 1 hour</text>
+  </g>
+  <rect x="156" y="274" width="368" height="1" rx="0" fill="#3a3a3a"/>
+  <text x="156" y="296" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Saved networks</text>
+  <g transform="translate(164,319) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#e6e6e6"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#e6e6e6"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
+  <text x="196" y="325" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">LabNet</text>
+  <text x="196" y="342" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Connected · watched</text>
+  <text x="514" y="333" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="end">Disconnect</text>
+  <g transform="translate(164,369) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#e6e6e6"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#e6e6e6"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#e6e6e6"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
+  <text x="196" y="375" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">HomeWiFi</text>
+  <text x="196" y="392" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">In range</text>
+  <g transform="translate(164,419) scale(0.75)" fill="none" stroke-width="2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0" stroke="#555"/><path d="M5 12a10 10 0 0 1 14 0" stroke="#555"/><path d="M8.5 15.5a5 5 0 0 1 7 0" stroke="#555"/><circle cx="12" cy="19" r="1" fill="#e6e6e6"/></g>
+  <text x="196" y="425" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">OfficeWiFi</text>
+  <text x="196" y="442" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Out of range</text>
+  <rect x="156" y="464" width="368" height="1" rx="0" fill="#3a3a3a"/>
+  <text x="160" y="494" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="start">Settings…</text>
+  <text x="252" y="494" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="start">History</text>
+  <text x="520" y="494" font-size="14" fill="#63d0df" font-weight="bold" text-anchor="end">Quit</text>
+</svg>

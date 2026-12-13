@@ -2,9 +2,12 @@
 """Draws the README mockups of the Wi-Fi Watch popup, using made-up example data.
 
 Usage (from the repo root):  python3 docs/make-mockups.py [output-dir]   (default: docs)
-Writes, for the new layout: popup-alert.svg and popup-watch-mode.svg (status_page()),
-popup-settings.svg (settings_page() + rules_settings()) and popup-setup.svg
-(setup_page()); and popup-classic.svg for the classic layout (classic_popup_view()).
+Writes, for the new layout: popup-alert.svg, popup-watch-mode.svg, popup-watch-alert.svg,
+popup-quiet.svg and popup-switching.svg (status_page()); popup-settings.svg,
+popup-settings-alert.svg, popup-settings-label.svg and popup-settings-general.svg
+(settings_page() with rules_settings(), alert_settings(), label_settings() and
+general_settings()); popup-setup.svg (setup_page()); panel-styles.svg (view(), the panel
+label); and popup-classic.svg for the classic layout (classic_popup_view()).
 The layouts follow those functions in src/main.rs; update them here if the popup changes.
 """
 import os
@@ -210,6 +213,7 @@ ALERT = dict(
 # ---------------------------------------------------------------------------
 
 GREEN = "#3fb96f"
+AMBER = "#e09b2d"
 CARD = "#262626"
 HOVER = "#333333"  # an applet-menu row under the mouse
 SHIELD = "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"
@@ -250,14 +254,24 @@ def pill(s, x, y, label, color, bg):
     return x + w + 6
 
 
-def panel(s, W, label, alert, lx):
-    s.rect(0, 0, W, 38, "#262626")
-    s.text(16, 24, "Workspaces    Applications", 14, "#cfcfcf")
-    w = tw(label) + 22
-    s.rect(lx - 10, 6, w, 26, RED if alert else "#3a3a3a", 6)
-    s.text(lx, 24, label, 14, "#fff")
+def panel(s, W, label, alert, lx, y0=0):
+    """The top panel with the applet label at lx. alert: False (grey, as while its popup is
+    open), None (no box), True (red), "quiet" (amber) or a (background, text) pair of colours."""
+    s.rect(0, y0, W, 38, "#262626")
+    s.text(16, y0 + 24, "Workspaces    Applications", 14, "#cfcfcf")
+    if alert is None or alert is False:
+        bg, fg = (None if alert is None else "#3a3a3a"), "#fff"
+    elif alert is True:
+        bg, fg = RED, "#fff"
+    elif alert == "quiet":
+        bg, fg = AMBER, "#1b1b1b"
+    else:
+        bg, fg = alert
+    if bg:
+        s.rect(lx - 10, y0 + 6, tw(label) + 22, 26, bg, 6)
+    s.text(lx, y0 + 24, label, 14, fg)
     for i in range(3):
-        s.add(f'<circle cx="{W - 90 + i * 25}" cy="19" r="5" fill="#cfcfcf"/>')
+        s.add(f'<circle cx="{W - 90 + i * 25}" cy="{y0 + 19}" r="5" fill="#cfcfcf"/>')
 
 
 def popup_frame(s, x, y, w):
@@ -282,8 +296,9 @@ def status_popup(s, d, px, py):
     y = py + 14
 
     # status card
-    color = RED if d["alert"] else GREEN
-    card_h = 14 + 32 + 10 + 20 + 10 + 14 + 14
+    quiet = d.get("quiet")
+    color = AMBER if quiet else RED if d["alert"] else GREEN
+    card_h = 14 + 32 + 10 + 20 + 10 + 14 + 14 + (24 if quiet else 0)
     card_bg = blend(color, 0.16)
     s.add(f'<rect x="{L}" y="{y}" width="{CW}" height="{card_h}" rx="10" fill="{card_bg}" '
           f'stroke="{blend(color, 0.55)}"/>')
@@ -294,15 +309,25 @@ def status_popup(s, d, px, py):
     for label, ok in d["pills"]:
         x = pill(s, x, y + 56, label, GREEN if ok else RED, card_bg)
     s.text(L + 14, y + 100, d["router"], 12, DIM)
+    if quiet:
+        s.text(L + 14, y + 124, f"Alert quieted until {quiet} or until the network changes", 12, DIM)
     y += card_h + 12
 
-    # fixes
-    if d["alert"]:
-        s.button(L, y, d["switch"], w=CW)
-        y += 32 + 8
-        half = (CW - 8) / 2
-        s.button(L, y, "Trust this network", "standard", w=half)
-        s.button(L + half + 8, y, "Quiet for 1 hour", "standard", w=half)
+    # fixes, offered only while the alert is on
+    busy = d.get("connecting")
+    if quiet:
+        s.button(L, y, "Alert again now", "standard", w=CW)
+        y += 32 + 12
+    elif d["alert"]:
+        if d.get("switch"):
+            s.button(L, y, d["switch"], w=CW, enabled=not busy)
+            y += 32 + 8
+        if d.get("trust", True):
+            half = (CW - 8) / 2
+            s.button(L, y, "Trust this network", "standard", w=half)
+            s.button(L + half + 8, y, "Quiet for 1 hour", "standard", w=half)
+        else:
+            s.button(L, y, "Quiet for 1 hour", "standard", w=CW)
         y += 32 + 12
 
     s.divider(L, y, CW)
@@ -311,14 +336,21 @@ def status_popup(s, d, px, py):
     y += 8
     # Rows other than the connected one are buttons that connect when clicked;
     # d["hover"] names the one drawn as if under the mouse.
+    # d["connecting"] names the network being joined: its status reads "Connecting…"
+    # and every other row and button is disabled until it finishes.
     for name, status, bars, action, active in d["saved"]:
         if name == d.get("hover"):
             s.rect(L, y, CW, 48, HOVER)
+        dim = busy and name != busy
+        if dim:
+            s.add('<g opacity="0.45">')
         signal(s, L + 8, y + 15, bars)
         s.text(L + 40, y + 21, name, 14)
-        s.text(L + 40, y + 38, status, 12, DIM)
+        s.text(L + 40, y + 38, "Connecting…" if name == busy else status, 12, DIM)
         if action:
             text_button_right(s, R - 10, y + 29, action)
+        if dim:
+            s.add('</g>')
         y += 50
     if d["notice"]:
         y += 12
@@ -337,7 +369,7 @@ def status_popup(s, d, px, py):
 def render_status(d, title):
     W = 560
     s = Svg()
-    panel(s, W, d["label"], d["alert"], 250)
+    panel(s, W, d["label"], "quiet" if d.get("quiet") else d["alert"], 250)
     end = status_popup(s, d, 140, 50)
     return wrap(s, W, end + 20, title)
 
@@ -415,8 +447,9 @@ def section(s, L, y, CW, title, rows):
     return y + 14
 
 
-def settings_popup(s, px, py):
-    """Follows App::settings_page() and rules_settings()."""
+def settings_frame(s, px, py, page):
+    """Follows App::settings_page(): header, navigation with `page` selected, and its title.
+    Returns (X, CW, y, close) for drawing the page itself."""
     W = 720
     close = popup_frame(s, px, py, W)
     L = px + 16
@@ -430,17 +463,29 @@ def settings_popup(s, px, py):
     # navigation
     for i, name in enumerate(NAV_ICONS):
         ny = y + i * 38
-        sel = i == 0
+        sel = name == page
         if sel:
             s.rect(L, ny, 170, 36, blend(ACCENT, 0.18), 8)
         nav_icon(s, L + 12, ny + 10, name, ACCENT if sel else FG)
         s.text(L + 38, ny + 23, name, 14, ACCENT if sel else FG)
-
-    # Rules page
     X = L + 190
     CW = px + W - 16 - X
-    s.text(X, y + 20, "Rules", 20, FG, "bold")
-    y += 44
+    s.text(X, y + 20, page, 20, FG, "bold")
+    # the navigation is 5 rows tall; short pages still end below it
+    return X, CW, y + 44, lambda end: close(max(end, y + 5 * 38 + 14) - py)
+
+
+def item_row(s, X, CW, label, control):
+    """A settings::item: label on the left, `control(right_x, centre_y)` on the right."""
+    def draw(top):
+        s.text(X + 12, top + 27, label)
+        control(X + CW - 12, top + 22)
+    return (44, draw)
+
+
+def settings_popup(s, px, py):
+    """Follows rules_settings()."""
+    X, CW, y, close = settings_frame(s, px, py, "Rules")
     s.caption(X, y, "Right now: HomeWiFi  —  ⚠ ALERT: router/AP not trusted")
     y += 24
     s.text(X, y, "Flash the panel label red when…")
@@ -496,16 +541,99 @@ def settings_popup(s, px, py):
         s.text(X + 12, top + 44, "router/AP not trusted")
 
     y = section(s, X, y, CW, "Try a network", [(56, tester_inputs), (60, tester_result)])
-    close(y - py)
+    close(y)
     return y
 
 
-def render_settings(title):
+def alert_page(s, px, py):
+    """Follows alert_settings()."""
+    X, CW, y, close = settings_frame(s, px, py, "Alert")
+
+    def note(top):
+        s.caption(X + 12, top + 22, "\"Quiet for 1 hour\" in the popup turns the alert amber and stops the blinking")
+        s.caption(X + 12, top + 40, "until the hour is up or the network changes.")
+
+    y = section(s, X, y, CW, None, [
+        item_row(s, X, CW, "Blink (off = solid red)", lambda xr, cy: s.toggler(xr, cy, True)),
+        item_row(s, X, CW, "Blink speed (milliseconds, 100-5000)",
+                 lambda xr, cy: s.input(xr - 90, cy - 16, 90, "500")),
+        (54, note),
+    ])
+    close(y)
+    return y
+
+
+def label_page(s, px, py, fmt, preview):
+    """Follows label_settings(): the preset matching `fmt` is disabled."""
+    X, CW, y, close = settings_frame(s, px, py, "Panel label")
+
+    def editor(top):
+        s.caption(X + 12, top + 22, "Text shown in the panel. Placeholders: {ssid} {ip} {iface}")
+        s.input(X + 12, top + 32, CW - 24, fmt)
+        s.caption(X + 12, top + 84, f"Preview: {preview}")
+
+    def presets(top):
+        x = X + 12
+        for label, f in LABEL_PRESETS:
+            x += s.button(x, top + 12, label, "standard", enabled=f != fmt) + 6
+
+    y = section(s, X, y, CW, None, [(98, editor), (56, presets)])
+    close(y)
+    return y
+
+
+def general_page(s, px, py):
+    """Follows general_settings()."""
+    X, CW, y, close = settings_frame(s, px, py, "General")
+    y = section(s, X, y, CW, None, [
+        item_row(s, X, CW, "Start automatically at login", lambda xr, cy: s.toggler(xr, cy, True)),
+        item_row(s, X, CW, "Safety re-check (seconds)", lambda xr, cy: s.input(xr - 90, cy - 16, 90, "60")),
+    ])
+    y = section(s, X, y, CW, "Popup layout", [
+        (40, lambda top: s.radio(X + 12, top + 26, "Status first, settings on their own pages", True)),
+        (40, lambda top: s.radio(X + 12, top + 26, "Classic: every setting in one window", False)),
+    ])
+    x = X + s.button(X, y, "Open config file", "standard") + 8
+    s.button(x, y, "Run setup again", "standard")
+    y += 32 + 14
+    s.button(X, y, "Quit Wi-Fi Watch", "destructive")
+    y += 32 + 16
+    close(y)
+    return y
+
+
+LABEL_PRESETS = [("Name + IP", "{ssid}  {ip}"), ("Name", "{ssid}"), ("IP", "{ip}"), ("Interface + IP", "{iface} {ip}")]
+
+
+def render_settings(title, page=settings_popup, label="HomeWiFi  192.168.1.42", alert=True):
     W = 760
     s = Svg()
-    panel(s, W, "HomeWiFi  192.168.1.42", True, 330)
-    end = settings_popup(s, 20, 50)
+    panel(s, W, label, alert, 330)
+    end = page(s, 20, 50)
     return wrap(s, W, end + 20, title)
+
+
+def render_panel_styles(title):
+    """The panel label with each preset format and each alert look, one panel per row."""
+    W = 560
+    rows = [
+        ("Name + IP (the default)", "HomeWiFi  192.168.1.42", None),
+        ("Name only", "HomeWiFi", None),
+        ("IP only", "192.168.1.42", None),
+        ("Interface + IP", "wlp2s0 192.168.1.42", None),
+        ("Not on Wi-Fi (no_ssid_text and no_ip_text)", "no wifi  no ip", None),
+        ("Alert, default colours (blinks unless Blink is off)", "CoffeeShop  10.0.0.37", True),
+        ("Alert, your own colours (alert_background and alert_text)", "CoffeeShop  10.0.0.37", ("#ffd400", "#111111")),
+        ("Alert quieted for an hour", "CoffeeShop  10.0.0.37", "quiet"),
+    ]
+    s = Svg()
+    y = 0
+    for caption, label, alert in rows:
+        s.caption(16, y + 26, caption)
+        y += 34
+        panel(s, W, label, alert, 250, y)
+        y += 46
+    return wrap(s, W, y + 4, title)
 
 
 def wrap(s, W, H, title):
@@ -541,6 +669,22 @@ STATUS_WATCH = dict(
     notice="Connected to HomeWiFi.",
 )
 
+STATUS_WATCH_ALERT = dict(
+    alert=True, label="LabNet  10.0.0.15", title="Watched network",
+    where="LabNet · 10.0.0.15 · wlp2s0",
+    pills=[("✕ Watched name", False), ("✕ Watched IP range", False)],
+    router="Router 02:00:5e:50:00:01  ·  Access point 02:00:5e:50:00:02",
+    switch="Switch to HomeWiFi", trust=False,
+    saved=[("LabNet", "Connected · watched", 3, "Disconnect", True),
+           ("HomeWiFi", "In range", 3, None, False),
+           ("OfficeWiFi", "Out of range", 0, None, False)],
+    notice="",
+)
+
+STATUS_QUIET = dict(STATUS_ALERT, quiet="15:42", hover=None)
+
+STATUS_SWITCHING = dict(STATUS_ALERT, hover=None, connecting="HomeWiFi", notice="Connecting to HomeWiFi…")
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.dirname(os.path.abspath(__file__))
     files = {
@@ -550,6 +694,29 @@ if __name__ == "__main__":
         "popup-watch-mode.svg": render_status(
             STATUS_WATCH, "Wi-Fi Watch popup in watch mode on HomeWiFi: green status card, saved networks with "
             "HomeWiFi connected, and the message Connected to HomeWiFi"),
+        "popup-watch-alert.svg": render_status(
+            STATUS_WATCH_ALERT, "Wi-Fi Watch popup in watch mode on the watched network LabNet: red status card "
+            "with crosses for the watched name and IP range, Switch to HomeWiFi and Quiet for 1 hour buttons"),
+        "popup-quiet.svg": render_status(
+            STATUS_QUIET, "Wi-Fi Watch popup with the alert quieted: amber status card saying the alert is quieted "
+            "until 15:42 or until the network changes, and an Alert again now button"),
+        "popup-switching.svg": render_status(
+            STATUS_SWITCHING, "Wi-Fi Watch popup while switching networks: HomeWiFi reads Connecting…, the other "
+            "networks and buttons are greyed out until it finishes, and the message Connecting to HomeWiFi…"),
+        "panel-styles.svg": render_panel_styles(
+            "The Wi-Fi Watch panel label in each preset format (name and IP, name, IP, interface and IP), when not "
+            "on Wi-Fi, and when alerting in red, in custom yellow and black, and quieted in amber"),
+        "popup-settings-alert.svg": render_settings(
+            "Wi-Fi Watch settings, Alert page: Blink on, blink speed 500 milliseconds, and a note on Quiet for 1 hour",
+            alert_page),
+        "popup-settings-label.svg": render_settings(
+            "Wi-Fi Watch settings, Panel label page: the format {ssid} with its preview HomeWiFi, and the preset "
+            "buttons Name + IP, Name, IP and Interface + IP",
+            lambda s, px, py: label_page(s, px, py, "{ssid}", "HomeWiFi"), "HomeWiFi", False),
+        "popup-settings-general.svg": render_settings(
+            "Wi-Fi Watch settings, General page: start at login, safety re-check every 60 seconds, the choice of "
+            "popup layout, Open config file, Run setup again and Quit Wi-Fi Watch",
+            general_page, alert=False),
         "popup-settings.svg": render_settings(
             "Wi-Fi Watch settings, Rules page: trusted-network mode, lists of trusted names, IP ranges and routers "
             "with a button to add this router, matching options, and the Try a network box"),

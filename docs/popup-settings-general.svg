@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="486" viewBox="0 0 760 486" font-family="'Fira Sans','Open Sans','Segoe UI',sans-serif" xml:space="preserve">
+  <title>Wi-Fi Watch settings, General page: start at login, safety re-check every 60 seconds, the choice of popup layout, Open config file, Run setup again and Quit Wi-Fi Watch</title>
+  <rect width="760" height="486" rx="12" fill="#101010"/>
+  <rect x="0" y="0" width="760" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="24" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <rect x="320" y="6" width="182.16" height="26" rx="6" fill="#3a3a3a"/>
+  <text x="330" y="24" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">HomeWiFi  192.168.1.42</text>
+  <circle cx="670" cy="19" r="5" fill="#cfcfcf"/>
+  <circle cx="695" cy="19" r="5" fill="#cfcfcf"/>
+  <circle cx="720" cy="19" r="5" fill="#cfcfcf"/>
+  <rect x="20" y="50" width="720" height="416" rx="14" fill="#1b1b1b" stroke="#333"/>
+  <path d="M54 73l-7 7 7 7" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="76" y="85" font-size="14" fill="#e6e6e6" font-weight="bold" text-anchor="start">Wi-Fi Watch settings</text>
+  <g transform="translate(48,118) scale(0.6666666666666666)" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></g>
+  <text x="74" y="131" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Rules</text>
+  <g transform="translate(48,156) scale(0.6666666666666666)" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></g>
+  <text x="74" y="169" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Alert</text>
+  <g transform="translate(48,194) scale(0.6666666666666666)" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="8" rx="2"/></g>
+  <text x="74" y="207" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Panel label</text>
+  <g transform="translate(48,232) scale(0.6666666666666666)" fill="none" stroke="#e6e6e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></g>
+  <text x="74" y="245" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">History</text>
+  <rect x="36" y="260" width="170" height="36" rx="8" fill="#283c3e"/>
+  <g transform="translate(48,270) scale(0.6666666666666666)" fill="none" stroke="#63d0df" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></g>
+  <text x="74" y="283" font-size="14" fill="#63d0df" font-weight="normal" text-anchor="start">General</text>
+  <text x="226" y="128" font-size="20" fill="#e6e6e6" font-weight="bold" text-anchor="start">General</text>
+  <rect x="226" y="152" width="498" height="88" rx="10" fill="#262626"/>
+  <text x="238" y="179" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Start automatically at login</text>
+  <rect x="672" y="163" width="40" height="22" rx="11" fill="#63d0df"/>
+  <circle cx="701" cy="174" r="8" fill="#1b1b1b"/>
+  <rect x="238" y="196" width="474" height="1" rx="0" fill="#3a3a3a"/>
+  <text x="238" y="223" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Safety re-check (seconds)</text>
+  <rect x="622" y="202" width="90" height="32" rx="8" fill="#262626" stroke="#3d3d3d"/>
+  <text x="634" y="223" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">60</text>
+  <text x="226" y="268" font-size="14" fill="#e6e6e6" font-weight="bold" text-anchor="start">Popup layout</text>
+  <rect x="226" y="278" width="498" height="80" rx="10" fill="#262626"/>
+  <circle cx="246" cy="299" r="8" fill="#63d0df"/>
+  <circle cx="246" cy="299" r="3.5" fill="#1b1b1b"/>
+  <text x="262" y="304" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Status first, settings on their own pages</text>
+  <rect x="238" y="318" width="474" height="1" rx="0" fill="#3a3a3a"/>
+  <circle cx="246" cy="339" r="7.5" fill="none" stroke="#7a7a7a" stroke-width="1.5"/>
+  <text x="262" y="344" font-size="14" fill="#e6e6e6" font-weight="normal" text-anchor="start">Classic: every setting in one window</text>
+  <g>
+  <rect x="226" y="372" width="156" height="32" rx="16" fill="#3a3a3a"/>
+  <text x="304.0" y="393" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">Open config file</text>
+  </g>
+  <g>
+  <rect x="390" y="372" width="148" height="32" rx="16" fill="#3a3a3a"/>
+  <text x="464.0" y="393" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">Run setup again</text>
+  </g>
+  <g>
+  <rect x="226" y="418" width="156" height="32" rx="16" fill="#e5534b"/>
+  <text x="304.0" y="439" font-size="14" fill="#fff" font-weight="bold" text-anchor="middle">Quit Wi-Fi Watch</text>
+  </g>
+</svg>

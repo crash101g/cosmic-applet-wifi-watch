@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="644" viewBox="0 0 560 644" font-family="'Fira Sans','Open Sans','Segoe UI',sans-serif" xml:space="preserve">
+  <title>The Wi-Fi Watch panel label in each preset format (name and IP, name, IP, interface and IP), when not on Wi-Fi, and when alerting in red, in custom yellow and black, and quieted in amber</title>
+  <rect width="560" height="644" rx="12" fill="#101010"/>
+  <text x="16" y="26" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Name + IP (the default)</text>
+  <rect x="0" y="34" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="58" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <text x="250" y="58" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">HomeWiFi  192.168.1.42</text>
+  <circle cx="470" cy="53" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="53" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="53" r="5" fill="#cfcfcf"/>
+  <text x="16" y="106" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Name only</text>
+  <rect x="0" y="114" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="138" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <text x="250" y="138" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">HomeWiFi</text>
+  <circle cx="470" cy="133" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="133" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="133" r="5" fill="#cfcfcf"/>
+  <text x="16" y="186" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">IP only</text>
+  <rect x="0" y="194" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="218" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <text x="250" y="218" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">192.168.1.42</text>
+  <circle cx="470" cy="213" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="213" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="213" r="5" fill="#cfcfcf"/>
+  <text x="16" y="266" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Interface + IP</text>
+  <rect x="0" y="274" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="298" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <text x="250" y="298" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">wlp2s0 192.168.1.42</text>
+  <circle cx="470" cy="293" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="293" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="293" r="5" fill="#cfcfcf"/>
+  <text x="16" y="346" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Not on Wi-Fi (no_ssid_text and no_ip_text)</text>
+  <rect x="0" y="354" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="378" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <text x="250" y="378" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">no wifi  no ip</text>
+  <circle cx="470" cy="373" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="373" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="373" r="5" fill="#cfcfcf"/>
+  <text x="16" y="426" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Alert, default colours (blinks unless Blink is off)</text>
+  <rect x="0" y="434" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="458" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <rect x="240" y="440" width="174.88" height="26" rx="6" fill="#d01b1b"/>
+  <text x="250" y="458" font-size="14" fill="#fff" font-weight="normal" text-anchor="start">CoffeeShop  10.0.0.37</text>
+  <circle cx="470" cy="453" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="453" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="453" r="5" fill="#cfcfcf"/>
+  <text x="16" y="506" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Alert, your own colours (alert_background and alert_text)</text>
+  <rect x="0" y="514" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="538" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <rect x="240" y="520" width="174.88" height="26" rx="6" fill="#ffd400"/>
+  <text x="250" y="538" font-size="14" fill="#111111" font-weight="normal" text-anchor="start">CoffeeShop  10.0.0.37</text>
+  <circle cx="470" cy="533" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="533" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="533" r="5" fill="#cfcfcf"/>
+  <text x="16" y="586" font-size="12" fill="#9a9a9a" font-weight="normal" text-anchor="start">Alert quieted for an hour</text>
+  <rect x="0" y="594" width="560" height="38" rx="0" fill="#262626"/>
+  <text x="16" y="618" font-size="14" fill="#cfcfcf" font-weight="normal" text-anchor="start">Workspaces    Applications</text>
+  <rect x="240" y="600" width="174.88" height="26" rx="6" fill="#e09b2d"/>
+  <text x="250" y="618" font-size="14" fill="#1b1b1b" font-weight="normal" text-anchor="start">CoffeeShop  10.0.0.37</text>
+  <circle cx="470" cy="613" r="5" fill="#cfcfcf"/>
+  <circle cx="495" cy="613" r="5" fill="#cfcfcf"/>
+  <circle cx="520" cy="613" r="5" fill="#cfcfcf"/>
+</svg>

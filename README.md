@@ -36,7 +36,7 @@ Click the label in the panel to open Wi-Fi Watch. The popup shows your status fi
 
 - **A status card**: green on a trusted network, red on the wrong one, with a ✓ or ✕ for each check (name, IP range, router).
 - **One-click fixes** while the alert is on: **Switch to** the nearest trusted network, **Trust this network**, or **Quiet for 1 hour**. Quieting turns the label amber and stops the blinking until the hour is up or the network changes.
-- **Your saved networks** with signal strength, whether each one is trusted. Click a network to connect to it; the one you're on has a **Disconnect** button.
+- **Your saved networks** with their signal strength and whether each one is trusted. Click a network to connect to it; the one you're on has a **Disconnect** button.
 
 **On the wrong network.** The laptop has joined *CoffeeShop*, so the label blinks red and the card shows which checks failed. *HomeWiFi* is in range, so one click switches back:
 
@@ -50,13 +50,67 @@ Click the label in the panel to open Wi-Fi Watch. The popup shows your status fi
   <img src="docs/popup-watch-mode.svg" alt="Wi-Fi Watch popup in watch mode on HomeWiFi: green status card saying it is not a watched network, the saved networks with HomeWiFi connected, and the message Connected to HomeWiFi" width="560">
 </p>
 
-**Settings.** Press **Settings…** for the settings pages: Rules, Alert, Panel label, History and General. Changes save as you make them. Rules are lists of entries, with a **+** button that adds the network, range or router you're on now. **Try a network** shows whether a given name and address would alert. Here the router of *HomeWiFi* isn't trusted yet, so **+ This router** adds it:
+### More situations
+
+**On a watched network.** In watch mode, Wi-Fi Watch alerts only on the networks you list, such as a test lab. Here the laptop is on *LabNet*, whose name and IP range are both on the watch list:
+
+<p align="center">
+  <img src="docs/popup-watch-alert.svg" alt="Wi-Fi Watch popup in watch mode on the watched network LabNet: red status card with crosses for the watched name and IP range, Switch to HomeWiFi and Quiet for 1 hour buttons" width="560">
+</p>
+
+**Alert quieted.** After **Quiet for 1 hour**, the label and the card turn amber and the blinking stops. **Alert again now** turns it back on early. Joining another network ends the quiet hour too:
+
+<p align="center">
+  <img src="docs/popup-quiet.svg" alt="Wi-Fi Watch popup with the alert quieted: amber panel label and status card saying the alert is quieted until 15:42 or until the network changes, and an Alert again now button" width="560">
+</p>
+
+**Switching networks.** Click a saved network, or **Switch to**, and its row reads *Connecting…* until NetworkManager finishes. The other networks and buttons wait until then:
+
+<p align="center">
+  <img src="docs/popup-switching.svg" alt="Wi-Fi Watch popup while switching networks: HomeWiFi reads Connecting…, the other networks and buttons are greyed out until it finishes, and the message Connecting to HomeWiFi…" width="560">
+</p>
+
+### Settings
+
+Press **Settings…** for the settings pages: Rules, Alert, Panel label, History and General. Changes save as you make them. Rules are lists of entries, with a **+** button that adds the network, range or router you're on now. **Try a network** shows whether a given name and address would alert. Here the router of *HomeWiFi* isn't trusted yet, so **+ This router** adds it:
 
 <p align="center">
   <img src="docs/popup-settings.svg" alt="Wi-Fi Watch settings, Rules page: trusted-network mode selected, lists of trusted network names, IP ranges and routers with a + This router button, matching options, and the Try a network box" width="760">
 </p>
 
-**First run.** The first time you open it, Wi-Fi Watch asks one question about the network you're on:
+### Customising what's shown
+
+**The panel label.** Choose what the label shows: the network name, the IP address, the interface, or any mix with your own text. When you're not on Wi-Fi it shows `no_ssid_text` and `no_ip_text`. The alert can blink or stay solid red, and its colours can be changed in the config file:
+
+<p align="center">
+  <img src="docs/panel-styles.svg" alt="The Wi-Fi Watch panel label in each preset format (name and IP, name, IP, interface and IP), when not on Wi-Fi, and when alerting in red, in custom yellow and black, and quieted in amber" width="560">
+</p>
+
+**Settings → Panel label** has a box for the format, a live preview, and buttons for the common formats. Here the label shows the network name only:
+
+<p align="center">
+  <img src="docs/popup-settings-label.svg" alt="Wi-Fi Watch settings, Panel label page: the format {ssid} with its preview HomeWiFi, and the preset buttons Name + IP, Name, IP and Interface + IP" width="760">
+</p>
+
+<details>
+<summary><b>Settings → Alert</b>: blinking or solid, and blink speed</summary>
+
+<p align="center">
+  <img src="docs/popup-settings-alert.svg" alt="Wi-Fi Watch settings, Alert page: Blink on, blink speed 500 milliseconds, and a note on Quiet for 1 hour" width="760">
+</p>
+</details>
+
+<details>
+<summary><b>Settings → General</b>: start at login, popup layout, config file and setup</summary>
+
+<p align="center">
+  <img src="docs/popup-settings-general.svg" alt="Wi-Fi Watch settings, General page: start at login, safety re-check every 60 seconds, the choice of popup layout, Open config file, Run setup again and Quit Wi-Fi Watch" width="760">
+</p>
+</details>
+
+### First run
+
+The first time you open it, Wi-Fi Watch asks one question about the network you're on:
 
 <p align="center">
   <img src="docs/popup-setup.svg" alt="Wi-Fi Watch first-run screen on HomeWiFi: Trust it, alert everywhere else; Alert while I'm on it; or Just show the network name for now" width="560">
@@ -210,9 +264,13 @@ trusted_require_both = true            # true = all filled-in lists must match; 
 danger_ssids   = ["dangerzone"]
 danger_subnets = ["10.0.0.0/24"]
 
-format       = "{ssid}  {ip}"
+format       = "{ssid}  {ip}"            # placeholders: {ssid} {ip} {iface}
+no_ssid_text = "no wifi"               # shown for {ssid} when not on Wi-Fi
+no_ip_text   = "no ip"                 # shown for {ip} without an IPv4 address
 blink        = true
 blink_ms     = 500
+alert_background = "#d01b1b"           # alert colours (hex)
+alert_text       = "#ffffff"
 poll_seconds = 60                      # safety re-check; changes are detected instantly
 history      = true
 start_at_login = true
